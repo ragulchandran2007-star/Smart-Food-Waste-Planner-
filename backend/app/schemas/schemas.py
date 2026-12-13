@@ -109,6 +109,7 @@ class EventBase(BaseModel):
     status: str = Field(default="Planned", pattern="^(Planned|Cancelled|Completed)$")
     expected_impact_pct: float = Field(default=0.0, ge=-100.0, le=200.0)
     impact_basis: str = Field(default="Historical observation", max_length=120)
+    affected_meal_slots: str = Field(default="All", max_length=64)
     description: Optional[str] = None
 
 
@@ -123,6 +124,7 @@ class EventUpdate(BaseModel):
     status: Optional[str] = Field(None, pattern="^(Planned|Cancelled|Completed)$")
     expected_impact_pct: Optional[float] = Field(None, ge=-100.0, le=200.0)
     impact_basis: Optional[str] = None
+    affected_meal_slots: Optional[str] = None
     description: Optional[str] = None
 
 
@@ -137,8 +139,8 @@ class EventOut(EventBase):
 # --- ML Training & Predictions ---
 class TrainModelRequest(BaseModel):
     censoring_strategy: str = Field(
-        default="exclude_censored_with_kaplan_meier_uplift",
-        description="How stock-out censored records are handled during demand training.",
+        default="em_censored_imputation",
+        description="How stock-out censored records are handled during demand training (naive, exclude_censored, em_censored_imputation).",
     )
     force_retrain: bool = False
 

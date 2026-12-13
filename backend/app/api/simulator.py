@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from backend.app.analytics.cost_simulator import run_three_policy_simulation
+from backend.app.analytics.cost_simulator import (
+    run_penalty_sensitivity_curve,
+    run_three_policy_simulation,
+)
 from backend.app.database.session import get_db
 from backend.app.models.entities import SimulationResult
 from backend.app.schemas.schemas import SimulationRequest, SimulationResponse
@@ -24,3 +27,18 @@ def run_simulation(payload: SimulationRequest, db: Session = Depends(get_db)):
 @router.get("/history")
 def list_simulation_history(db: Session = Depends(get_db)):
     return db.query(SimulationResult).order_by(SimulationResult.created_at.desc()).limit(30).all()
+
+
+@router.get("/sensitivity")
+def get_penalty_sensitivity(
+    eval_penalty: float = Query(25.0, ge=0, le=500),
+    disposal_cost: float = Query(3.0, ge=0, le=100),
+    horizon_days: int = Query(30, ge=7, le=90),
+    db: Session = Depends(get_db),
+):
+    return run_penalty_sensitivity_curve(
+        db=db,
+        waste_disposal_cost_per_unit=disposal_cost,
+        eval_penalty_per_unit=eval_penalty,
+        horizon_days=horizon_days,
+    )

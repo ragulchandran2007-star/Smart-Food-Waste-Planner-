@@ -1,11 +1,16 @@
 import json
 from datetime import date
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session, joinedload
 
 from backend.app.database.session import get_db
-from backend.app.ml.forecaster import generate_forecasts_for_date, train_and_evaluate_models
+from backend.app.ml.censoring import evaluate_censoring_strategies
+from backend.app.ml.forecaster import (
+    generate_forecasts_for_date,
+    score_mentor_holdout_csv,
+    train_and_evaluate_models,
+)
 from backend.app.models.entities import FoodItem, ModelVersion, Prediction
 from backend.app.schemas.schemas import (
     ForecastRequest,
@@ -123,3 +128,20 @@ def list_forecasts(
         )
         for p, it in rows
     ]
+
+
+@router.post("/mentor-holdout")
+async def mentor_holdout_score(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=400, detail="Only .csv files are permitted.")
+    content = await file.read()
+    try:
+        return score_mentor_holdout_csv(db, content)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/censoring-comparison")
+def get_censoring_comparison():
+    df = evaluate_censoring_strategies()
+    return df.to_dict(orient="records")

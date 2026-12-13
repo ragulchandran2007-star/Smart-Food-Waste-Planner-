@@ -85,6 +85,7 @@ class Event(Base):
     status = Column(String(32), nullable=False, default="Planned")  # Planned, Cancelled, Completed
     expected_impact_pct = Column(Float, nullable=False, default=0.0)
     impact_basis = Column(String(120), nullable=False, default="Historical observation")
+    affected_meal_slots = Column(String(64), nullable=False, default="All")
     description = Column(Text, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
     updated_at = Column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)

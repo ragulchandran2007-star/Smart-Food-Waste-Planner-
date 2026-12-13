@@ -25,6 +25,8 @@ test-results/
 models/*.joblib
 models/*.pkl
 *.log
+*.tsbuildinfo
+data/synthetic/_ground_truth_demand.csv
 
 # OS / IDE
 .DS_Store

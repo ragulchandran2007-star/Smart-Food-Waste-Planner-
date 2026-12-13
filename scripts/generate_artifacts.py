@@ -19,7 +19,10 @@ from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from backend.app.analytics.cost_simulator import run_three_policy_simulation
+from backend.app.analytics.cost_simulator import (
+    run_penalty_sensitivity_curve,
+    run_three_policy_simulation,
+)
 from backend.app.analytics.eda_service import compute_eda_report, generate_eda_figures
 from backend.app.core.config import get_settings
 from backend.app.database.init_db import init_database
@@ -115,6 +118,7 @@ def main():
             db.commit()
         preds_before = generate_forecasts_for_date(db, date(2026, 12, 9))
         biryani_before = next(p for p in preds_before if p.item_id == 4)
+        biryani_before_demand = float(biryani_before.predicted_demand)
         rec_before = recommend_preparation_quantity(
             db.query(FoodItem).filter(FoodItem.id == 4).first(), biryani_before, assumption, "Balanced"
         )
@@ -123,6 +127,7 @@ def main():
             db.commit()
         preds_after = generate_forecasts_for_date(db, date(2026, 12, 9))
         biryani_after = next(p for p in preds_after if p.item_id == 4)
+        biryani_after_demand = float(biryani_after.predicted_demand)
         rec_after = recommend_preparation_quantity(
             db.query(FoodItem).filter(FoodItem.id == 4).first(), biryani_after, assumption, "Balanced"
         )
@@ -130,11 +135,22 @@ def main():
             ev_dec9.status = orig_status
             db.commit()
 
-        # AT-03 snapshot (Shortage penalty 10 vs 75)
-        sim_low = run_three_policy_simulation(db, shortage_penalty_per_unit=10.0, waste_disposal_cost_per_unit=3.0, horizon_days=30, save_results=False)
-        sim_high = run_three_policy_simulation(db, shortage_penalty_per_unit=75.0, waste_disposal_cost_per_unit=3.0, horizon_days=30, save_results=False)
-        bal_low = next(p for p in sim_low["policies"] if p["policy_name"] == "Balanced")
-        bal_high = next(p for p in sim_high["policies"] if p["policy_name"] == "Balanced")
+        # AT-03 snapshot (Like-for-like evaluation across shortage penalty 0..100)
+        sens = run_penalty_sensitivity_curve(db, waste_disposal_cost_per_unit=3.0, eval_penalty_per_unit=25.0, horizon_days=30)
+        bal_low_pt = next(p for p in sens["curve"] if p["decision_penalty"] == 10)
+        bal_high_pt = next(p for p in sens["curve"] if p["decision_penalty"] == 80)
+        bal_low = {
+            "total_prepared": bal_low_pt["total_prepared"],
+            "estimated_waste_cost": bal_low_pt["estimated_waste_cost"],
+            "estimated_lost_sales_cost": bal_low_pt["like_for_like_lost_sales_cost"],
+            "total_expected_cost": bal_low_pt["like_for_like_total_cost"],
+        }
+        bal_high = {
+            "total_prepared": bal_high_pt["total_prepared"],
+            "estimated_waste_cost": bal_high_pt["estimated_waste_cost"],
+            "estimated_lost_sales_cost": bal_high_pt["like_for_like_lost_sales_cost"],
+            "total_expected_cost": bal_high_pt["like_for_like_total_cost"],
+        }
 
         ev_md = f"""# Acceptance Test Evidence (ML-05)
 
@@ -149,14 +165,14 @@ def main():
 ## AT-02: Planned Event Is Cancelled
 - **Condition:** `Annual Cultural Fest Day 1` on `2026-12-09` transitions from `Planned` to `Cancelled`.
 - **Observed Result (`Chicken Biryani` on `2026-12-09`):**
-  - Before Cancellation (`event_flag_used=True`): Forecast = `{biryani_before.predicted_demand}`, Recommended Prep = `{rec_before['recommended_qty']}`
-  - After Cancellation (`event_flag_used=False`): Forecast = `{biryani_after.predicted_demand}`, Recommended Prep = `{rec_after['recommended_qty']}`
+  - Before Cancellation (`event_flag_used=True`): Forecast = `{biryani_before_demand}`, Recommended Prep = `{rec_before['recommended_qty']}`
+  - After Cancellation (`event_flag_used=False`): Forecast = `{biryani_after_demand}`, Recommended Prep = `{rec_after['recommended_qty']}`
 
 ## AT-03: Mentor Changes Shortage Penalty
-- **Condition:** Shortage penalty varied from `Rs. 10/unit` to `Rs. 75/unit` over 30-day horizon (`Balanced` Newsvendor policy).
+- **Condition:** Decision shortage penalty varied from `Rs. 10/unit` to `Rs. 80/unit` over 30-day horizon (`Balanced` Newsvendor policy), evaluated like-for-like under `Rs. 25/unit` evaluation penalty.
 - **Observed Result:**
   - At `Rs. 10/unit`: Total Prepared = `{bal_low['total_prepared']}`, Waste Cost = `Rs. {bal_low['estimated_waste_cost']}`, Lost-Sales Cost = `Rs. {bal_low['estimated_lost_sales_cost']}`, Total Cost = `Rs. {bal_low['total_expected_cost']}`
-  - At `Rs. 75/unit`: Total Prepared = `{bal_high['total_prepared']}`, Waste Cost = `Rs. {bal_high['estimated_waste_cost']}`, Lost-Sales Cost = `Rs. {bal_high['estimated_lost_sales_cost']}`, Total Cost = `Rs. {bal_high['total_expected_cost']}`
+  - At `Rs. 80/unit`: Total Prepared = `{bal_high['total_prepared']}`, Waste Cost = `Rs. {bal_high['estimated_waste_cost']}`, Lost-Sales Cost = `Rs. {bal_high['estimated_lost_sales_cost']}`, Total Cost = `Rs. {bal_high['total_expected_cost']}`
 """
         (doc_dir / "acceptance_test_evidence.md").write_text(ev_md, encoding="utf-8")
 
@@ -164,7 +180,7 @@ def main():
         _build_final_report_pdf(
             doc_dir / "final_report.pdf",
             mv, holdout_metrics, per_item, eda, eda_figs, comp_fig_path,
-            biryani_pred, biryani_before, rec_before, biryani_after, rec_after,
+            biryani_pred, biryani_before_demand, rec_before, biryani_after_demand, rec_after,
             bal_low, bal_high,
         )
         print("All submission artifacts and final_report.pdf generated successfully.")
@@ -181,9 +197,9 @@ def _build_final_report_pdf(
     eda_figs: list[str],
     comp_fig_path: Path,
     biryani_pred,
-    biryani_before,
+    biryani_before_demand,
     rec_before,
-    biryani_after,
+    biryani_after_demand,
     rec_after,
     bal_low,
     bal_high,
@@ -270,8 +286,8 @@ def _build_final_report_pdf(
     at_rows = [
         ["Test", "Condition", "Verified Outcome"],
         ["AT-01", "Chicken Biryani early stock-out", f"Forecast={biryani_pred.predicted_demand}, Censoring Warning={biryani_pred.censoring_warning}"],
-        ["AT-02", "Cultural Fest cancelled (2026-12-09)", f"Forecast {biryani_before.predicted_demand}->{biryani_after.predicted_demand}; Prep {rec_before['recommended_qty']}->{rec_after['recommended_qty']}"],
-        ["AT-03", "Shortage penalty Rs.10 -> Rs.75", f"Balanced Prep {bal_low['total_prepared']}->{bal_high['total_prepared']}; Total Cost Rs.{bal_low['total_expected_cost']}->Rs.{bal_high['total_expected_cost']}"],
+        ["AT-02", "Cultural Fest cancelled (2026-12-09)", f"Forecast {biryani_before_demand}->{biryani_after_demand}; Prep {rec_before['recommended_qty']}->{rec_after['recommended_qty']}"],
+        ["AT-03", "Shortage penalty Rs.10 -> Rs.80 (like-for-like)", f"Balanced Prep {bal_low['total_prepared']}->{bal_high['total_prepared']}; Total Cost Rs.{bal_low['total_expected_cost']}->Rs.{bal_high['total_expected_cost']}"],
     ]
     story.append(make_table(at_rows))
     story.append(Spacer(1, 8))

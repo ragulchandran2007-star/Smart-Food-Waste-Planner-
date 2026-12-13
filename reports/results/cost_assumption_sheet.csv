@@ -1,5 +1,5 @@
 Item Code,Item Name,Meal Slot,Selling Price (Rs.),Prep Cost (Rs.),Unit Margin (Rs.),Disposal Cost (Rs.),Shortage Penalty (Rs.),Shelf Life (h),Perishability
-ITEM-001,Masala Dosa,Breakfast,50.0,25.0,25.0,3.0,25.0,3.0,High
+ITEM-001,Masala Dosa,Breakfast,50.0,22.0,28.0,3.0,25.0,3.0,High
 ITEM-002,Idli Vada Combo,Breakfast,40.0,16.0,24.0,3.0,25.0,4.0,High
 ITEM-003,Veg Thali,Lunch,90.0,45.0,45.0,3.0,25.0,4.0,High
 ITEM-004,Chicken Biryani,Lunch,140.0,75.0,65.0,3.0,25.0,5.0,High

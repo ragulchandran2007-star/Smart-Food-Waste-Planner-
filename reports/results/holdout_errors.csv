@@ -1,9 +1,9 @@
 Item Code,Item Name,Holdout Obs,MAE,RMSE,WAPE (%),Bias
-ITEM-001,Masala Dosa,5,3.202,4.473,4.17,-2.395
-ITEM-002,Idli Vada Combo,7,4.981,5.619,5.61,0.848
-ITEM-003,Veg Thali,5,8.461,10.407,8.89,-1.192
-ITEM-004,Chicken Biryani,3,4.954,6.17,4.7,-1.648
-ITEM-005,Paneer Butter Masala Bowl,7,4.231,4.729,6.51,1.63
-ITEM-006,Samosa & Chutney,3,7.984,9.456,6.64,-6.819
-ITEM-007,Veg Grilled Sandwich,6,4.159,5.033,5.72,-2.272
-ITEM-008,Egg Fried Rice,5,8.565,9.595,14.37,2.095
+ITEM-001,Masala Dosa,10,8.086,8.668,9.38,-3.128
+ITEM-002,Idli Vada Combo,10,6.833,8.029,7.46,4.784
+ITEM-003,Veg Thali,10,10.592,13.009,9.52,7.355
+ITEM-004,Chicken Biryani,10,12.562,14.757,11.48,0.388
+ITEM-005,Paneer Butter Masala Bowl,10,5.112,6.185,7.91,2.533
+ITEM-006,Samosa & Chutney,10,13.992,19.422,9.79,4.207
+ITEM-007,Veg Grilled Sandwich,10,8.943,10.423,12.98,3.719
+ITEM-008,Egg Fried Rice,10,10.9,14.595,14.38,3.273

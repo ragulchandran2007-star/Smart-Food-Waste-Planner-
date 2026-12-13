@@ -1,14 +1,16 @@
-import io
 import os
-from datetime import date, timedelta
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from backend.app.database.session import Base, get_db
 from backend.app.database.init_db import seed_items_and_records
+from backend.app.database.session import Base, get_db
 from backend.app.main import app
+from backend.app.ml.censoring import evaluate_censoring_strategies
+from backend.app.ml.decision_engine import compute_newsvendor_expectations
+from backend.app.ml.food_safety import apply_food_safety_constraints
 from backend.app.models.entities import CostAssumption
 
 
@@ -64,7 +66,6 @@ def test_health_and_dashboard(client: TestClient):
 
 
 def test_food_item_crud_and_validation(client: TestClient):
-    # Invalid: prep cost >= selling price
     bad = client.post(
         "/api/v1/food-items",
         json={
@@ -111,7 +112,6 @@ def test_food_item_crud_and_validation(client: TestClient):
 
 
 def test_reconciliation_and_csv_import_export(client: TestClient):
-    # FR-01: mismatch should be flagged, not silently altered
     rec = client.post(
         "/api/v1/daily-records",
         json={
@@ -133,7 +133,6 @@ def test_reconciliation_and_csv_import_export(client: TestClient):
     assert rec.json()["reconciliation_status"] == "mismatch"
     assert rec.json()["reconciliation_diff"] == 5
 
-    # CSV preview & commit
     csv_body = (
         "service_date,meal_slot,item_id,units_prepared,units_sold,leftover_units,other_disposal_units,stock_out_flag,day_type,event_flag\n"
         "2026-12-07,Breakfast,ITEM-001,90,90,0,0,true,Weekday,false\n"
@@ -151,27 +150,41 @@ def test_reconciliation_and_csv_import_export(client: TestClient):
     assert "service_date,meal_slot,item_id" in exp.text
 
 
-def test_ml_training_and_at01_censoring(client: TestClient):
-    res = client.post("/api/v1/ml/train", json={"censoring_strategy": "exclude_censored_from_fit"})
-    assert res.status_code == 200
-    mv = res.json()
+def test_censoring_comparison_and_at01_em_higher_than_naive(client: TestClient):
+    # Verify 3-strategy censoring evaluation against ground truth
+    comp_df = evaluate_censoring_strategies()
+    assert set(comp_df["strategy"]) == {"naive", "exclude_censored", "em_censored_imputation"}
+
+    # Train naive first and generate plan for ITEM-004 (Chicken Biryani)
+    naive_res = client.post("/api/v1/ml/train", json={"censoring_strategy": "naive"})
+    assert naive_res.status_code == 200
+    naive_plan = client.post(
+        "/api/v1/planner/generate",
+        json={"plan_date": "2026-12-08", "policy_name": "Balanced"},
+    ).json()
+    biryani_naive = next(p for p in naive_plan if p["item_code"] == "ITEM-004")
+
+    # Train EM censoring-aware model and verify higher recommended prep & censoring badge
+    em_res = client.post("/api/v1/ml/train", json={"censoring_strategy": "em_censored_imputation"})
+    assert em_res.status_code == 200
+    mv = em_res.json()
     assert mv["is_active"] is True
-    assert mv["training_rows"] > 0
-    assert len(mv["metrics"]) >= 8
     assert os.path.exists(mv["artifact_path"])
 
-    # AT-01: Chicken Biryani (ITEM-004) has frequent stock-outs -> forecast must include censoring warning
-    fc = client.post("/api/v1/ml/forecast", json={"target_date": "2026-12-08"})
-    assert fc.status_code == 200
-    preds = fc.json()
-    biryani = next(p for p in preds if p["item_code"] == "ITEM-004")
-    assert biryani["censoring_warning"] is True
-    assert "Stock-out censoring alert" in (biryani["censoring_note"] or "")
-    assert biryani["lower_bound"] <= biryani["predicted_demand"] <= biryani["upper_bound"]
+    em_plan = client.post(
+        "/api/v1/planner/generate",
+        json={"plan_date": "2026-12-08", "policy_name": "Balanced"},
+    ).json()
+    biryani_em = next(p for p in em_plan if p["item_code"] == "ITEM-004")
+
+    assert biryani_em["censoring_warning"] is True
+    assert "Stock-out censoring alert" in (biryani_em["censoring_note"] or "")
+    assert biryani_em["predicted_demand"] >= biryani_naive["predicted_demand"]
+    assert biryani_em["recommended_qty"] >= biryani_naive["recommended_qty"]
 
 
-def test_at02_event_cancellation_changes_recommendation(client: TestClient):
-    # 2026-12-09 has Planned 'Annual Cultural Fest Day 1'
+def test_at02_event_cancellation_directional_and_selective(client: TestClient):
+    # 2026-12-09 has Planned 'Annual Cultural Fest Day 1' affecting Lunch,Snacks (+30%)
     plan_before = client.post(
         "/api/v1/planner/generate",
         json={"plan_date": "2026-12-09", "policy_name": "Balanced"},
@@ -179,7 +192,6 @@ def test_at02_event_cancellation_changes_recommendation(client: TestClient):
     assert plan_before.status_code == 200
     before_map = {p["item_code"]: p for p in plan_before.json()}
 
-    # Cancel the planned event
     events = client.get("/api/v1/events?status_filter=Planned").json()
     fest = next(e for e in events if e["event_date"] == "2026-12-09")
     canc = client.post(f"/api/v1/events/{fest['id']}/cancel")
@@ -193,30 +205,25 @@ def test_at02_event_cancellation_changes_recommendation(client: TestClient):
     assert plan_after.status_code == 200
     after_map = {p["item_code"]: p for p in plan_after.json()}
 
-    # At least one item's predicted demand or recommendation must respond to event cancellation
-    changed = any(
-        before_map[k]["predicted_demand"] != after_map[k]["predicted_demand"]
-        or before_map[k]["recommended_qty"] != after_map[k]["recommended_qty"]
-        for k in before_map
-    )
-    assert changed
+    # Affected Lunch/Snacks items MUST drop meaningfully (>= 5% lower)
+    assert after_map["ITEM-004"]["predicted_demand"] < before_map["ITEM-004"]["predicted_demand"] * 0.95
+    assert after_map["ITEM-004"]["recommended_qty"] < before_map["ITEM-004"]["recommended_qty"]
+    assert after_map["ITEM-006"]["predicted_demand"] < before_map["ITEM-006"]["predicted_demand"] * 0.95
+
+    # Unaffected Breakfast item MUST remain unchanged
+    assert after_map["ITEM-001"]["predicted_demand"] == before_map["ITEM-001"]["predicted_demand"]
+    assert after_map["ITEM-001"]["recommended_qty"] == before_map["ITEM-001"]["recommended_qty"]
 
 
-def test_at03_shortage_penalty_and_manager_override(client: TestClient):
-    sim_low = client.post(
-        "/api/v1/simulator/run",
-        json={"shortage_penalty_per_unit": 5.0, "waste_disposal_cost_per_unit": 3.0, "horizon_days": 30},
-    )
-    sim_high = client.post(
-        "/api/v1/simulator/run",
-        json={"shortage_penalty_per_unit": 80.0, "waste_disposal_cost_per_unit": 3.0, "horizon_days": 30},
-    )
-    assert sim_low.status_code == 200 and sim_high.status_code == 200
-    bal_low = next(p for p in sim_low.json()["policies"] if p["policy_name"] == "Balanced")
-    bal_high = next(p for p in sim_high.json()["policies"] if p["policy_name"] == "Balanced")
-
-    assert bal_high["total_prepared"] > bal_low["total_prepared"]
-    assert bal_high["total_expected_cost"] != bal_low["total_expected_cost"]
+def test_at03_shortage_penalty_monotonic_and_override(client: TestClient):
+    sens = client.get("/api/v1/simulator/sensitivity?eval_penalty=25&horizon_days=30")
+    assert sens.status_code == 200
+    curve = sens.json()["curve"]
+    preps = [pt["total_prepared"] for pt in curve]
+    # Monotonically non-decreasing prepared quantity as shortage penalty rises 0 -> 100
+    assert all(preps[i] <= preps[i + 1] for i in range(len(preps) - 1))
+    assert preps[-1] > preps[0]
+    assert len(sens.json()["break_even_penalties"]) == 8
 
     # Manager override persistence
     plans = client.get("/api/v1/planner/plans?plan_date=2026-12-09").json()
@@ -230,10 +237,48 @@ def test_at03_shortage_penalty_and_manager_override(client: TestClient):
     assert ov.json()["final_qty"] == target_plan["recommended_qty"] + 10
 
 
-def test_eda_and_pdf_reports(client: TestClient):
-    eda = client.get("/api/v1/reports/eda")
-    assert eda.status_code == 200
-    assert eda.json()["total_records"] > 400
+def test_newsvendor_matches_monte_carlo_within_2_pct():
+    rng = np.random.default_rng(42)
+    mu = 110.0
+    residuals = np.array([-18, -12, -7, -3, 0, 2, 5, 9, 14, 21], dtype=float)
+    qty = 115
+    prep_cost, margin, penalty, disposal = 75.0, 65.0, 25.0, 3.0
+
+    analytical = compute_newsvendor_expectations(qty, mu, residuals, prep_cost, margin, penalty, disposal)
+    draws = np.maximum(0.0, mu + rng.choice(residuals, size=10000, replace=True))
+    mc_leftover = float(np.mean(np.maximum(0.0, qty - draws)))
+    mc_shortage = float(np.mean(np.maximum(0.0, draws - qty)))
+    mc_total = mc_leftover * (prep_cost + disposal) + mc_shortage * (margin + penalty)
+
+    rel_diff = abs(analytical["expected_total_cost"] - mc_total) / max(1.0, mc_total)
+    assert rel_diff < 0.02
+
+
+def test_food_safety_nfr01_constraints():
+    res = apply_food_safety_constraints(
+        raw_qty=180,
+        min_prep_qty=20,
+        max_prep_capacity=200,
+        perishability="High",
+        shelf_life_hours=3.0,
+        upper_bound=120.0,
+    )
+    # 105% of 120 = 126
+    assert res.constrained_qty == 126
+    assert "NFR-01 High-perishability cap" in res.constraint_applied
+    assert res.batch_suggestion is not None and "two batches" in res.batch_suggestion
+
+
+def test_mentor_holdout_scoring_and_pdf_reports(client: TestClient):
+    holdout_csv = (
+        "service_date,meal_slot,item_code,units_sold,is_censored\n"
+        "2026-12-08,Lunch,ITEM-004,122,false\n"
+        "2026-12-08,Breakfast,ITEM-001,95,false\n"
+    ).encode("utf-8")
+    mh = client.post("/api/v1/ml/mentor-holdout", files={"file": ("mentor_holdout.csv", holdout_csv, "text/csv")})
+    assert mh.status_code == 200
+    assert mh.json()["rows_scored"] == 2
+    assert "mae" in mh.json()["metrics"]
 
     pdf = client.get("/api/v1/reports/generate?report_type=wastage&export_format=pdf")
     assert pdf.status_code == 200

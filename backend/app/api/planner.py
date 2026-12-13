@@ -5,11 +5,11 @@ from sqlalchemy.orm import Session
 
 from backend.app.database.session import get_db
 from backend.app.ml.decision_engine import (
-    _infer_sigma,
+    _fallback_empirical_residuals,
     compute_newsvendor_expectations,
     recommend_preparation_quantity,
 )
-from backend.app.ml.forecaster import generate_forecasts_for_date
+from backend.app.ml.forecaster import generate_forecasts_for_date, get_active_bundle
 from backend.app.models.entities import (
     CostAssumption,
     FoodItem,
@@ -72,6 +72,9 @@ def generate_preparation_plan(payload: GeneratePlanRequest, db: Session = Depend
         target_date=payload.plan_date,
         meal_slot=payload.meal_slot,
     )
+    _, bundle = get_active_bundle(db)
+    item_residuals = bundle.get("item_residuals", {})
+    global_residuals = bundle.get("global_residuals", [])
     item_map = {it.id: it for it in db.query(FoodItem).all()}
 
     # Remove previous non-overridden plans for the same date/slot or replace cleanly
@@ -85,12 +88,14 @@ def generate_preparation_plan(payload: GeneratePlanRequest, db: Session = Depend
         item = item_map.get(pred.item_id)
         if not item:
             continue
+        cal_res = item_residuals.get(item.item_code, global_residuals)
         rec = recommend_preparation_quantity(
             item=item,
             prediction=pred,
             assumption=assumption,
             policy_name=payload.policy_name,
             shortage_penalty_override=payload.shortage_penalty_per_unit,
+            calibration_residuals=cal_res,
         )
         plan = PreparationPlan(
             plan_date=payload.plan_date,
@@ -170,11 +175,14 @@ def override_preparation_plan(plan_id: int, payload: OverrideRequest, db: Sessio
     )
     db.add(override_rec)
 
-    sigma = _infer_sigma(plan.predicted_demand, plan.lower_bound, plan.upper_bound)
+    _, bundle = get_active_bundle(db)
+    residuals = bundle.get("item_residuals", {}).get(item.item_code, bundle.get("global_residuals", []))
+    if not residuals or len(residuals) < 5:
+        residuals = _fallback_empirical_residuals(plan.predicted_demand, plan.lower_bound, plan.upper_bound)
     exp = compute_newsvendor_expectations(
         qty=payload.final_qty,
         mu=plan.predicted_demand,
-        sigma=sigma,
+        residuals=residuals,
         unit_prep_cost=item.preparation_cost,
         unit_margin=max(1.0, item.selling_price - item.preparation_cost),
         shortage_penalty_per_unit=plan.shortage_penalty_used,

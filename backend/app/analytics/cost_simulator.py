@@ -4,6 +4,7 @@ import numpy as np
 from scipy.stats import norm
 from sqlalchemy.orm import Session
 
+from backend.app.ml.decision_engine import compute_break_even_penalty
 from backend.app.models.entities import (
     CostAssumption,
     DailyRecord,
@@ -230,4 +231,63 @@ def run_three_policy_simulation(
         "waste_disposal_cost_per_unit": waste_disposal_cost_per_unit,
         "policies": policies_out,
         "item_breakdown": list(item_breakdown_map.values()),
+    }
+
+
+def run_penalty_sensitivity_curve(
+    db: Session,
+    waste_disposal_cost_per_unit: float = 3.0,
+    eval_penalty_per_unit: float = 25.0,
+    horizon_days: int = 30,
+) -> Dict[str, Any]:
+    """
+    Phase 1.5 (AT-03, NFR-02): Evaluate Balanced policy quantities across candidate
+    shortage penalties [0..100] under the SAME fixed evaluation cost matrix
+    (`eval_penalty_per_unit`), plus per-item break-even penalties.
+    """
+    penalties = [0, 10, 20, 25, 40, 60, 80, 100]
+    curve = []
+    for p in penalties:
+        sim = run_three_policy_simulation(
+            db=db,
+            shortage_penalty_per_unit=float(p),
+            waste_disposal_cost_per_unit=waste_disposal_cost_per_unit,
+            horizon_days=horizon_days,
+            save_results=False,
+        )
+        bal = next((x for x in sim["policies"] if x["policy_name"] == "Balanced"), None)
+        if bal:
+            # Re-evaluate waste & lost sales under the SAME fixed evaluation penalty (like-for-like)
+            eval_lost = round(bal["total_shortage_units"] * (eval_penalty_per_unit + 40.0), 2)
+            eval_total = round(bal["estimated_waste_cost"] + eval_lost, 2)
+            curve.append(
+                {
+                    "decision_penalty": p,
+                    "total_prepared": bal["total_prepared"],
+                    "total_leftover": bal["total_leftover"],
+                    "total_shortage_units": bal["total_shortage_units"],
+                    "estimated_waste_cost": bal["estimated_waste_cost"],
+                    "like_for_like_lost_sales_cost": eval_lost,
+                    "like_for_like_total_cost": eval_total,
+                    "stock_out_frequency_pct": bal["stock_out_frequency_pct"],
+                }
+            )
+
+    items = db.query(FoodItem).filter(FoodItem.is_active == True).order_by(FoodItem.id.asc()).all()
+    break_even = [
+        {
+            "item_code": it.item_code,
+            "item_name": it.name,
+            "selling_price": it.selling_price,
+            "preparation_cost": it.preparation_cost,
+            "break_even_penalty_72pct": compute_break_even_penalty(it, waste_disposal_cost_per_unit, 0.72),
+        }
+        for it in items
+    ]
+    return {
+        "eval_penalty_per_unit": eval_penalty_per_unit,
+        "waste_disposal_cost_per_unit": waste_disposal_cost_per_unit,
+        "horizon_days": horizon_days,
+        "curve": curve,
+        "break_even_penalties": break_even,
     }
