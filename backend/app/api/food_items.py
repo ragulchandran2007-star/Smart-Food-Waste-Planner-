@@ -1,0 +1,87 @@
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from backend.app.database.session import get_db
+from backend.app.models.entities import FoodItem
+from backend.app.schemas.schemas import FoodItemCreate, FoodItemOut, FoodItemUpdate
+from backend.app.services.reconciliation import log_audit
+
+router = APIRouter(prefix="/food-items", tags=["Food Items"])
+
+
+@router.get("", response_model=List[FoodItemOut])
+def list_food_items(
+    search: Optional[str] = None,
+    meal_slot: Optional[str] = None,
+    perishability: Optional[str] = None,
+    active_only: bool = False,
+    sort_by: str = Query("id", pattern="^(id|name|selling_price|preparation_cost|meal_slot)$"),
+    db: Session = Depends(get_db),
+):
+    q = db.query(FoodItem)
+    if active_only:
+        q = q.filter(FoodItem.is_active == True)
+    if meal_slot:
+        q = q.filter(FoodItem.meal_slot == meal_slot)
+    if perishability:
+        q = q.filter(FoodItem.perishability == perishability)
+    if search:
+        like = f"%{search.strip()}%"
+        q = q.filter((FoodItem.name.ilike(like)) | (FoodItem.item_code.ilike(like)) | (FoodItem.category.ilike(like)))
+    sort_col = getattr(FoodItem, sort_by)
+    return q.order_by(sort_col.asc()).all()
+
+
+@router.post("", response_model=FoodItemOut, status_code=status.HTTP_201_CREATED)
+def create_food_item(payload: FoodItemCreate, db: Session = Depends(get_db)):
+    if db.query(FoodItem).filter((FoodItem.item_code == payload.item_code) | (FoodItem.name == payload.name)).first():
+        raise HTTPException(status_code=400, detail="Food item with this code or name already exists.")
+    item = FoodItem(**payload.model_dump())
+    db.add(item)
+    db.flush()
+    log_audit(db, "CREATE_FOOD_ITEM", "FoodItem", item.item_code, f"Created {item.name} ({item.meal_slot}).")
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.get("/{item_id}", response_model=FoodItemOut)
+def get_food_item(item_id: int, db: Session = Depends(get_db)):
+    item = db.query(FoodItem).filter(FoodItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Food item not found.")
+    return item
+
+
+@router.put("/{item_id}", response_model=FoodItemOut)
+def update_food_item(item_id: int, payload: FoodItemUpdate, db: Session = Depends(get_db)):
+    item = db.query(FoodItem).filter(FoodItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Food item not found.")
+    updates = payload.model_dump(exclude_unset=True)
+    for k, v in updates.items():
+        setattr(item, k, v)
+    if item.min_prep_qty > item.max_prep_capacity:
+        raise HTTPException(status_code=400, detail="min_prep_qty cannot exceed max_prep_capacity.")
+    if item.preparation_cost >= item.selling_price:
+        raise HTTPException(status_code=400, detail="preparation_cost must be less than selling_price.")
+    log_audit(db, "UPDATE_FOOD_ITEM", "FoodItem", item.item_code, f"Updated {item.name}: {list(updates.keys())}.")
+    db.commit()
+    db.refresh(item)
+    return item
+
+
+@router.delete("/{item_id}")
+def deactivate_or_delete_food_item(item_id: int, hard_delete: bool = False, db: Session = Depends(get_db)):
+    item = db.query(FoodItem).filter(FoodItem.id == item_id).first()
+    if not item:
+        raise HTTPException(status_code=404, detail="Food item not found.")
+    if hard_delete:
+        db.delete(item)
+        log_audit(db, "DELETE_FOOD_ITEM", "FoodItem", item.item_code, f"Deleted {item.name}.")
+    else:
+        item.is_active = False
+        log_audit(db, "DEACTIVATE_FOOD_ITEM", "FoodItem", item.item_code, f"Deactivated {item.name}.")
+    db.commit()
+    return {"status": "ok", "item_id": item_id, "hard_delete": hard_delete}

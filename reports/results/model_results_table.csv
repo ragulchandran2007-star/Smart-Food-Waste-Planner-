@@ -1,0 +1,6 @@
+Candidate,Split,MAE,RMSE,WAPE (%),Bias,Interval Coverage (%),Selected
+HistoricalMeanBaseline,holdout,20.569,23.362,25.19,2.911,,False
+Rolling7Baseline,holdout,21.386,28.057,26.19,13.934,,False
+SeasonalDOWBaseline,holdout,5.039,6.4,6.17,1.657,,False
+RandomForest,holdout,5.595,7.008,6.85,-0.711,78.04878048780488,True
+HistGradientBoosting,holdout,8.564,11.817,10.49,-4.724,,False
