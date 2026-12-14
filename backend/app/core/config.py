@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_FROM_EMAIL: str = "noreply@smartcanteen.local"
+    SENTRY_DSN: str = ""
     EMAILJS_SERVICE_ID: str = ""
     EMAILJS_TEMPLATE_ID: str = ""
     EMAILJS_PUBLIC_KEY: str = ""

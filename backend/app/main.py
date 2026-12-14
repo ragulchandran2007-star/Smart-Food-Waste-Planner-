@@ -26,7 +26,7 @@ from backend.app.core.security import get_current_user
 from backend.app.database.init_db import init_database
 from backend.app.database.session import SessionLocal, get_db
 from backend.app.ml.forecaster import train_and_evaluate_models
-from backend.app.models.entities import ModelVersion
+from backend.app.models.entities import DailyRecord, ModelVersion
 
 settings = get_settings()
 
@@ -34,16 +34,22 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_production_settings(settings)
+    if settings.SENTRY_DSN:
+        try:
+            import sentry_sdk
+            sentry_sdk.init(dsn=settings.SENTRY_DSN, traces_sample_rate=0.1)
+        except Exception:
+            logger.warning("SENTRY_DSN is set but sentry-sdk could not be initialized.")
     app.state.model_ready = False
     app.state.startup_error = None
     try:
-        init_database(seed_if_empty=True)
+        init_database(seed_if_empty=settings.is_demo_enabled)
         db = SessionLocal()
         try:
             active = db.query(ModelVersion).filter(ModelVersion.is_active == True).first()
-            if active is None:
+            if active is None and db.query(DailyRecord).count() >= 14:
                 active = train_and_evaluate_models(db)
-            app.state.model_ready = active is not None
+            app.state.model_ready = bool(active and active.artifact_path and Path(active.artifact_path).exists())
         finally:
             db.close()
     except Exception as exc:

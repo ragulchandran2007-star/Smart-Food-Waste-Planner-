@@ -81,6 +81,16 @@ def train_model_async_endpoint(
     _manager: User = Depends(require_manager),
 ):
     """Launch model training as a background job and poll status via /ml/train/jobs/{job_id}."""
+    in_flight = (
+        db.query(TrainingJob)
+        .filter(TrainingJob.status.in_(["queued", "running"]))
+        .first()
+    )
+    if in_flight:
+        raise HTTPException(
+            status_code=409,
+            detail=f"A model training job ({in_flight.id}) is already {in_flight.status}.",
+        )
     job_id = uuid.uuid4().hex[:12]
     job = TrainingJob(id=job_id, censoring_strategy=payload.censoring_strategy, status="queued")
     db.add(job)

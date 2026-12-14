@@ -73,6 +73,15 @@ class OtpCode(Base):
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
 
+class RateLimitHit(Base):
+    __tablename__ = "rate_limit_hits"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    bucket_key = Column(String(192), index=True, nullable=False)
+    hit_at = Column(Float, nullable=False)
+    locked_until = Column(Float, nullable=True)
+
+
 class TrainingJob(Base):
     __tablename__ = "training_jobs"
 
