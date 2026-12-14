@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   ChefHat,
   Check,
@@ -8,6 +9,9 @@ import {
   FileText,
   Clock,
   Info,
+  HelpCircle,
+  Sliders,
+  LogIn,
   X,
 } from "lucide-react";
 import { api, getNextServiceDate } from "../services/api";
@@ -33,6 +37,17 @@ export const TodayPrepSheetPage: React.FC = () => {
   const [overrideTarget, setOverrideTarget] = useState<PreparationPlan | null>(null);
   const [overrideQty, setOverrideQty] = useState<number>(0);
   const [overrideReason, setOverrideReason] = useState<string>("");
+  const [showGuide, setShowGuide] = useState<boolean>(() => localStorage.getItem("sc_hide_welcome_guide") !== "1");
+  const navigate = useNavigate();
+
+  const toggleGuide = (open: boolean) => {
+    setShowGuide(open);
+    if (open) {
+      localStorage.removeItem("sc_hide_welcome_guide");
+    } else {
+      localStorage.setItem("sc_hide_welcome_guide", "1");
+    }
+  };
 
   const { addToast } = useToast();
   const { isManager } = useAuth();
@@ -129,6 +144,73 @@ export const TodayPrepSheetPage: React.FC = () => {
 
   return (
     <div className="space-y-5 pb-16 lg:pb-0">
+      {/* First-Time Visitor Quick-Start Guide */}
+      {showGuide && (
+        <Card className="p-4 sm:p-5 border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/75 dark:bg-emerald-950/30">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-2.5 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#16A34A]">
+                  <Sparkles className="h-3.5 w-3.5" /> Quick Start Guide
+                </span>
+                <span className="text-xs text-[#64748B] dark:text-slate-400">
+                  Plan how much to cook today to cut food waste without running out.
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-emerald-200/70 dark:border-emerald-800/40">
+                  <div className="font-semibold text-[#0F172A] dark:text-white">1. Pick Date &amp; Policy</div>
+                  <div className="text-[#64748B] dark:text-slate-400 mt-0.5">
+                    Choose a service date, meal slot, and click <strong>Generate Prep Sheet</strong>.
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-emerald-200/70 dark:border-emerald-800/40">
+                  <div className="font-semibold text-[#0F172A] dark:text-white">2. Check AI Quantities</div>
+                  <div className="text-[#64748B] dark:text-slate-400 mt-0.5">
+                    Review each dish&apos;s safe range and tap <strong>Explain</strong> to see why in plain English.
+                  </div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-emerald-200/70 dark:border-emerald-800/40 flex flex-col justify-between gap-2">
+                  <div>
+                    <div className="font-semibold text-[#0F172A] dark:text-white">3. Simulate or Save</div>
+                    <div className="text-[#64748B] dark:text-slate-400 mt-0.5">
+                      Test waste costs or sign in to save manager overrides.
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => navigate("/simulator")}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-semibold text-[#0F172A] dark:text-white hover:bg-slate-50"
+                    >
+                      <Sliders className="h-3 w-3 text-[#16A34A]" /> What-If Simulator
+                    </button>
+                    {!isManager && (
+                      <button
+                        type="button"
+                        onClick={() => navigate("/login")}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#16A34A] text-white font-semibold hover:bg-[#059669]"
+                      >
+                        <LogIn className="h-3 w-3" /> Sign In
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => toggleGuide(false)}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-white/60 dark:hover:bg-slate-800"
+              aria-label="Dismiss quick start guide"
+              title="Dismiss guide"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </Card>
+      )}
+
       {/* 7 a.m. Kitchen Control Header */}
       <Card className="p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -144,6 +226,16 @@ export const TodayPrepSheetPage: React.FC = () => {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {!showGuide && (
+              <button
+                type="button"
+                onClick={() => toggleGuide(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+                title="Show 3-step quick start guide"
+              >
+                <HelpCircle className="h-3.5 w-3.5 text-[#16A34A]" /> Guide
+              </button>
+            )}
             <a
               href="/api/v1/reports/generate?report_type=preparation_recommendations&export_format=pdf"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
