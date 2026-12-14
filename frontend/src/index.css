@@ -9,8 +9,8 @@
   --sc-amber: #d97706;
   --sc-danger: #dc2626;
   --sc-bg: #f4f8fb;
-  --sc-surface: rgba(255, 255, 255, 0.82);
-  --sc-border: rgba(226, 232, 240, 0.85);
+  --sc-surface: rgba(255, 255, 255, 0.68);
+  --sc-border: rgba(203, 213, 225, 0.75);
   --sc-text: #0f172a;
   --sc-muted: #64748b;
   --sc-radius: 0.875rem;
@@ -18,8 +18,8 @@
 
 html.dark {
   --sc-bg: #070b14;
-  --sc-surface: rgba(15, 23, 42, 0.72);
-  --sc-border: rgba(148, 163, 184, 0.14);
+  --sc-surface: rgba(10, 16, 32, 0.62);
+  --sc-border: rgba(148, 163, 184, 0.16);
   --sc-text: #f1f5f9;
   --sc-muted: #94a3b8;
 }
