@@ -98,3 +98,17 @@ def test_backup_and_restore_roundtrip(tmp_path):
         rows = conn.exec_driver_sql("SELECT name FROM items ORDER BY id").fetchall()
     eng2.dispose()
     assert [r[0] for r in rows] == ["Masala Dosa", "Idli"]
+
+
+def test_render_postgres_url_and_cors_normalization():
+    from backend.app.core.config import Settings
+
+    s = Settings(
+        DATABASE_URL="postgres://user:pass@host:5432/db",
+        RENDER_EXTERNAL_URL="https://smart-canteen-planner.onrender.com",
+    )
+    assert s.normalized_database_url == "postgresql+psycopg://user:pass@host:5432/db"
+    assert "https://smart-canteen-planner.onrender.com" in s.cors_origins_list
+
+    s2 = Settings(DATABASE_URL="postgresql://user:pass@host:5432/db")
+    assert s2.normalized_database_url == "postgresql+psycopg://user:pass@host:5432/db"

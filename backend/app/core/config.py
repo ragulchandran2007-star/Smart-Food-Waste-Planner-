@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     EMAILJS_PUBLIC_KEY: str = ""
     EMAILJS_PRIVATE_KEY: str = ""
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    RENDER_EXTERNAL_URL: str = ""
     MAX_UPLOAD_MB: int = 10
     MODELS_DIR: str = str(ROOT_DIR / "models")
     DATA_DIR: str = str(ROOT_DIR / "data")
@@ -44,7 +45,19 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        origins = [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        if self.RENDER_EXTERNAL_URL.strip() and self.RENDER_EXTERNAL_URL.strip() not in origins:
+            origins.append(self.RENDER_EXTERNAL_URL.strip())
+        return origins
+
+    @property
+    def normalized_database_url(self) -> str:
+        url = (self.DATABASE_URL or "").strip()
+        if url.startswith("postgres://"):
+            return "postgresql+psycopg://" + url[len("postgres://"):]
+        if url.startswith("postgresql://"):
+            return "postgresql+psycopg://" + url[len("postgresql://"):]
+        return url
 
     @property
     def is_demo_enabled(self) -> bool:

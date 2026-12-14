@@ -1,13 +1,9 @@
 services:
   - type: web
-    name: smart-canteen-ml05
+    name: smart-canteen-planner
     runtime: docker
     plan: free
-    healthCheckPath: /ready
-    disk:
-      name: model-storage
-      mountPath: /app/models
-      sizeGB: 1
+    healthCheckPath: /health
     envVars:
       - key: APP_ENV
         value: production
