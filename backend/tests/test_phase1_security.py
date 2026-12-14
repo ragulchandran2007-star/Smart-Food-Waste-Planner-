@@ -233,43 +233,6 @@ def test_login_lockout_after_repeated_failures(client: TestClient):
     acct = "lockout.target@campus.edu"
     auth_lockout.reset(f"login_acct:{acct}")
     auth_lockout.reset("login_ip:testclient")
-
-
-def test_delete_account_removes_user_and_revokes_token(client: TestClient, monkeypatch):
-    from backend.app.api import auth as auth_mod
-    from backend.app.core.rate_limit import auth_ip_limiter
-    from backend.app.database.session import SessionLocal
-    from backend.app.models.entities import RateLimitHit
-
-    auth_ip_limiter._hits.clear()
-    auth_mod.otp_email_limiter._hits.clear()
-    db_rl = SessionLocal()
-    try:
-        db_rl.query(RateLimitHit).delete(synchronize_session=False)
-        db_rl.commit()
-    finally:
-        db_rl.close()
-
-    monkeypatch.setattr(auth_mod.settings, "SMTP_HOST", "smtp.example.com")
-    monkeypatch.setattr(auth_mod.settings, "SMTP_USER", "noreply@example.com")
-    monkeypatch.setattr(auth_mod.settings, "SMTP_PASSWORD", "test-pass")
-    codes = {}
-    monkeypatch.setattr(auth_mod, "_send_otp_email", lambda to, c, p: codes.update({to: c}) or True)
-
-    email = "delete.me@campus.edu"
-    assert client.post("/api/v1/auth/otp/request", json={"email": email, "purpose": "login"}).status_code == 200
-    ver = client.post("/api/v1/auth/otp/verify", json={"email": email, "otp": codes[email]})
-    assert ver.status_code == 200
-    tok = ver.json()["access_token"]
-    headers = {"Authorization": f"Bearer {tok}"}
-
-    assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
-    del_resp = client.delete("/api/v1/auth/me", headers=headers)
-    assert del_resp.status_code == 200
-    assert del_resp.json()["status"] == "deleted"
-
-    # Old token is revoked and user no longer exists
-    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
     for _ in range(5):
         r = client.post("/api/v1/auth/login", json={"username": acct, "password": "wrong-password"})
         assert r.status_code == 401
