@@ -120,9 +120,12 @@ def _hash_otp(email: str, code: str) -> str:
 def _send_otp_email(to_email: str, code: str, purpose: str) -> bool:
     if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASSWORD:
         return False
+    from_email = settings.SMTP_FROM_EMAIL
+    if (not from_email or from_email == "noreply@smartcanteen.local") and "@" in settings.SMTP_USER:
+        from_email = settings.SMTP_USER
     msg = EmailMessage()
     msg["Subject"] = f"Smart Canteen Verification Code ({code})"
-    msg["From"] = settings.SMTP_FROM_EMAIL
+    msg["From"] = from_email
     msg["To"] = to_email
     msg.set_content(
         f"Your Smart Canteen Food Waste Planner verification code for {purpose} is: {code}\n"
