@@ -49,6 +49,8 @@ def upgrade() -> None:
         "INSERT INTO organizations (id, name, slug, created_at) "
         "VALUES (1, 'Default Canteen', 'default-canteen', CURRENT_TIMESTAMP)"
     )
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("SELECT setval(pg_get_serial_sequence('organizations', 'id'), COALESCE((SELECT MAX(id) FROM organizations), 1))")
 
     for tbl in TENANT_TABLES:
         op.add_column(tbl, sa.Column("organization_id", sa.Integer(), nullable=False, server_default="1"))
