@@ -3,6 +3,7 @@ import secrets
 import smtplib
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
+from email.utils import formataddr
 from typing import Optional
 
 import jwt
@@ -137,6 +138,8 @@ def _send_otp_via_emailjs(to_email: str, code: str, purpose: str) -> None:
             "otp_code": code,
             "purpose": purpose,
             "time": "10 minutes",
+            "from_name": settings.APP_NAME,
+            "reply_to": settings.SMTP_FROM_EMAIL if "@" in settings.SMTP_FROM_EMAIL else "",
         },
     }
     if settings.EMAILJS_PRIVATE_KEY:
@@ -163,7 +166,7 @@ def _send_otp_email(to_email: str, code: str, purpose: str) -> bool:
         from_email = settings.SMTP_USER
     msg = EmailMessage()
     msg["Subject"] = f"Smart Canteen Verification Code ({code})"
-    msg["From"] = from_email
+    msg["From"] = from_email if "<" in from_email else formataddr((settings.APP_NAME, from_email))
     msg["To"] = to_email
     msg.set_content(
         f"Your Smart Canteen Food Waste Planner verification code for {purpose} is: {code}\n"
