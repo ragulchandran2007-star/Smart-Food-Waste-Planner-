@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowLeft, CheckCircle2, Leaf, Mail } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Leaf, Lock, Mail } from "lucide-react";
 import loginHeroImg from "../assets/login-hero.jpg";
 import { api } from "../services/api";
 import { useAuth } from "../components/AuthContext";
 import { useToast } from "../components/ToastContext";
 
-type AuthMode = "email" | "register";
+type AuthMode = "signin" | "register";
+type SignInMethod = "password" | "otp";
 
 declare global {
   interface Window {
@@ -22,9 +23,15 @@ declare global {
 }
 
 export const LoginPage: React.FC = () => {
-  const [mode, setMode] = useState<AuthMode>("email");
+  const [mode, setMode] = useState<AuthMode>("signin");
+  const [signInMethod, setSignInMethod] = useState<SignInMethod>("password");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Password sign-in state
+  const [loginIdentifier, setLoginIdentifier] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [showLoginPassword, setShowLoginPassword] = useState(false);
 
   // 6-box OTP state
   const [otpEmail, setOtpEmail] = useState("");
@@ -49,7 +56,7 @@ export const LoginPage: React.FC = () => {
   const [googleName, setGoogleName] = useState("");
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
-  const { register, verifyOtp, googleSignIn } = useAuth();
+  const { login, register, verifyOtp, googleSignIn } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -72,7 +79,7 @@ export const LoginPage: React.FC = () => {
 
   useEffect(() => {
     setFormError(null);
-  }, [mode]);
+  }, [mode, signInMethod]);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -81,7 +88,7 @@ export const LoginPage: React.FC = () => {
   }, [resendCooldown]);
 
   useEffect(() => {
-    if (mode !== "email" || !googleClientId) return;
+    if (mode !== "signin" || !googleClientId) return;
     const scriptId = "google-gsi-script";
     const initGsi = () => {
       if (window.google?.accounts?.id && googleBtnRef.current) {
@@ -122,6 +129,23 @@ export const LoginPage: React.FC = () => {
       initGsi();
     }
   }, [mode, googleClientId]);
+
+  const handlePasswordLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      await login(loginIdentifier.trim(), loginPassword);
+      addToast("Signed in successfully");
+      navigate("/");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Sign in failed";
+      setFormError(msg);
+      addToast(msg, "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const sendOtp = async () => {
     setFormError(null);
@@ -231,7 +255,9 @@ export const LoginPage: React.FC = () => {
       await register(regEmail, regName, regPassword, regInviteToken.trim() || undefined);
       addToast(`Account created for ${regEmail}. Please verify your email via OTP.`);
       setOtpEmail(regEmail);
-      setMode("email");
+      setLoginIdentifier(regEmail);
+      setMode("signin");
+      setSignInMethod("otp");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Registration failed";
       setFormError(msg);
@@ -310,16 +336,101 @@ export const LoginPage: React.FC = () => {
             </div>
           )}
 
-          {mode === "email" && (
+          {mode === "signin" && (
             <>
               <div>
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900">Sign in with Email</h2>
+                <h2 className="text-2xl font-bold tracking-tight text-slate-900">Sign in to your account</h2>
                 <p className="text-sm text-slate-500 mt-1.5">
-                  Enter your email to receive a 6-digit verification code, or continue with Google.
+                  Sign in with your password, a 6-digit email code, or Google.
                 </p>
               </div>
 
-              {showSetPwd ? (
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-100 border border-slate-200" role="tablist" aria-label="Sign in method">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={signInMethod === "password"}
+                  onClick={() => setSignInMethod("password")}
+                  className={`py-2 px-3 rounded-md text-xs font-semibold transition-colors ${
+                    signInMethod === "password"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Password
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={signInMethod === "otp"}
+                  onClick={() => setSignInMethod("otp")}
+                  className={`py-2 px-3 rounded-md text-xs font-semibold transition-colors ${
+                    signInMethod === "otp"
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  Email OTP
+                </button>
+              </div>
+
+              {signInMethod === "password" ? (
+                <form onSubmit={handlePasswordLogin} className="space-y-3.5">
+                  <div className="relative">
+                    <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-3.5" />
+                    <input
+                      type="text"
+                      required
+                      autoComplete="username"
+                      aria-label="Email or username"
+                      value={loginIdentifier}
+                      onChange={(e) => setLoginIdentifier(e.target.value)}
+                      placeholder="Email address or username"
+                      className="w-full pl-10 pr-4 py-3 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
+                    />
+                  </div>
+                  <div className="relative">
+                    <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-3.5" />
+                    <input
+                      type={showLoginPassword ? "text" : "password"}
+                      required
+                      autoComplete="current-password"
+                      aria-label="Password"
+                      value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)}
+                      placeholder="Password"
+                      className="w-full pl-10 pr-10 py-3 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPassword((s) => !s)}
+                      aria-label={showLoginPassword ? "Hide password" : "Show password"}
+                      className="absolute right-3 top-3 text-slate-400 hover:text-slate-700"
+                    >
+                      {showLoginPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (loginIdentifier.includes("@")) setOtpEmail(loginIdentifier);
+                        setSignInMethod("otp");
+                      }}
+                      className="text-xs text-blue-600 hover:underline font-medium"
+                    >
+                      Forgot password? Sign in with Email OTP
+                    </button>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold shadow-xs transition-colors disabled:opacity-50"
+                  >
+                    {submitting ? "Signing in..." : "Sign In"}
+                  </button>
+                </form>
+              ) : showSetPwd ? (
                 <form onSubmit={handleSetPassword} className="space-y-4">
                   <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-900">
                     <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
@@ -557,8 +668,8 @@ export const LoginPage: React.FC = () => {
 
               <div className="text-center text-xs text-slate-600">
                 Already have an account?{" "}
-                <button type="button" onClick={() => setMode("email")} className="text-blue-600 hover:underline font-semibold">
-                  Sign in with Email
+                <button type="button" onClick={() => { setMode("signin"); setSignInMethod("password"); }} className="text-blue-600 hover:underline font-semibold">
+                  Sign in
                 </button>
               </div>
             </div>

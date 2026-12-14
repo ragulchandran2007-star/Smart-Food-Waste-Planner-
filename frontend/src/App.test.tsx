@@ -4,6 +4,8 @@ import { MemoryRouter } from "react-router-dom";
 import { AssumptionsBadge } from "./components/AssumptionsBadge";
 import { UncertaintyBar } from "./components/ui";
 import { TodayPrepSheetPage } from "./pages/TodayPrepSheetPage";
+import { LoginPage } from "./pages/LoginPage";
+import { AuthProvider } from "./components/AuthContext";
 import { ToastProvider } from "./components/ToastContext";
 import { getNextServiceDate } from "./services/api";
 
@@ -104,5 +106,63 @@ describe("Smart Canteen Frontend Components & Pages", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("renders LoginPage with Password sign-in, Email OTP tab, and Sign up toggle", async () => {
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      if (url.includes("/auth/refresh")) {
+        return Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({ detail: "Unauthorized" }) } as Response);
+      }
+      if (url.includes("/auth/config")) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ google_client_id: "", demo_mode: false }) } as Response);
+      }
+      if (url.includes("/auth/login") && init?.method === "POST") {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              access_token: "test-token",
+              token_type: "bearer",
+              username: "chef@campus.edu",
+              email: "chef@campus.edu",
+              full_name: "Chef User",
+              role: "viewer",
+              auth_provider: "password",
+            }),
+        } as Response);
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as Response);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(
+      <MemoryRouter>
+        <ToastProvider>
+          <AuthProvider>
+            <LoginPage />
+          </AuthProvider>
+        </ToastProvider>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/Sign in to your account/i)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Password" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Email OTP" })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Email or username"), { target: { value: "chef@campus.edu" } });
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "ChefPass123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign In" }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/v1/auth/login"),
+        expect.objectContaining({ method: "POST" })
+      );
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    expect(screen.getByText(/Create your account/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByText(/Sign in to your account/i)).toBeInTheDocument();
   });
 });
