@@ -10,6 +10,7 @@ from backend.app.ml.decision_engine import (
     compute_newsvendor_expectations,
     recommend_preparation_quantity,
 )
+from backend.app.ml.food_safety import apply_food_safety_constraints
 from backend.app.ml.forecaster import generate_forecasts_for_date, get_active_bundle
 from backend.app.models.entities import (
     CostAssumption,
@@ -67,8 +68,10 @@ def _plan_to_out(plan: PreparationPlan, item: FoodItem, pred: Optional[Predictio
 def generate_preparation_plan(
     payload: GeneratePlanRequest,
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
+    if (payload.plan_date - date.today()).days > 14:
+        raise HTTPException(status_code=400, detail="Plans and forecasts are limited to 14 days ahead.")
     assumption = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
     if not assumption:
         raise HTTPException(status_code=500, detail="Active cost assumption profile not configured.")
@@ -83,16 +86,30 @@ def generate_preparation_plan(
     global_residuals = bundle.get("global_residuals", [])
     item_map = {it.id: it for it in db.query(FoodItem).all()}
 
-    # Remove previous non-overridden plans for the same date/slot or replace cleanly
-    q_del = db.query(PreparationPlan).filter(PreparationPlan.plan_date == payload.plan_date)
+    # Preserve overridden plans and their override history; only replace non-overridden plans
+    q_del = db.query(PreparationPlan).filter(
+        PreparationPlan.plan_date == payload.plan_date,
+        PreparationPlan.is_overridden == False,
+    )
     if payload.meal_slot:
         q_del = q_del.filter(PreparationPlan.meal_slot == payload.meal_slot)
     q_del.delete(synchronize_session=False)
+
+    q_overridden = db.query(PreparationPlan).filter(
+        PreparationPlan.plan_date == payload.plan_date,
+        PreparationPlan.is_overridden == True,
+    )
+    if payload.meal_slot:
+        q_overridden = q_overridden.filter(PreparationPlan.meal_slot == payload.meal_slot)
+    overridden_by_item = {p.item_id: p for p in q_overridden.all()}
 
     plans_out: List[PreparationPlanOut] = []
     for pred in preds:
         item = item_map.get(pred.item_id)
         if not item:
+            continue
+        if item.id in overridden_by_item:
+            plans_out.append(_plan_to_out(overridden_by_item[item.id], item, pred))
             continue
         cal_res = item_residuals.get(item.item_code, global_residuals)
         rec = recommend_preparation_quantity(
@@ -133,6 +150,7 @@ def generate_preparation_plan(
         "PreparationPlan",
         payload.plan_date.isoformat(),
         f"Generated {len(plans_out)} preparation recommendations for {payload.plan_date} ({payload.policy_name} policy, penalty=Rs.{payload.shortage_penalty_per_unit or assumption.shortage_penalty_per_unit}).",
+        actor=manager.username,
     )
     db.commit()
     return plans_out
@@ -161,7 +179,7 @@ def override_preparation_plan(
     plan_id: int,
     payload: OverrideRequest,
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
     plan = db.query(PreparationPlan).filter(PreparationPlan.id == plan_id).first()
     if not plan:
@@ -175,6 +193,21 @@ def override_preparation_plan(
             detail=f"Override quantity must be within item bounds [{item.min_prep_qty}, {item.max_prep_capacity}].",
         )
 
+    safety = apply_food_safety_constraints(
+        raw_qty=payload.final_qty,
+        min_prep_qty=item.min_prep_qty,
+        max_prep_capacity=item.max_prep_capacity,
+        perishability=item.perishability,
+        shelf_life_hours=item.shelf_life_hours,
+        upper_bound=plan.upper_bound,
+    )
+    if payload.final_qty > safety.constrained_qty:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Override exceeds shelf-life safety cap ({safety.constrained_qty} units max: {safety.constraint_applied}).",
+        )
+
+    actor_name = manager.full_name or manager.username
     override_rec = ManagerOverride(
         preparation_plan_id=plan.id,
         item_id=item.id,
@@ -182,7 +215,7 @@ def override_preparation_plan(
         original_recommended_qty=plan.recommended_qty,
         final_qty=payload.final_qty,
         reason=payload.reason,
-        manager_name=payload.manager_name,
+        manager_name=actor_name,
     )
     db.add(override_rec)
 
@@ -214,7 +247,7 @@ def override_preparation_plan(
         "PreparationPlan",
         plan.id,
         f"Overrode {item.name} on {plan.plan_date}: {plan.recommended_qty} -> {payload.final_qty}. Reason: {payload.reason}",
-        actor=payload.manager_name,
+        actor=manager.username,
     )
     db.commit()
     db.refresh(plan)

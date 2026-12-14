@@ -565,8 +565,11 @@ def get_active_bundle(db: Session) -> Tuple[ModelVersion, Dict[str, Any]]:
         .order_by(ModelVersion.trained_at.desc())
         .first()
     )
-    if not active_model:
-        active_model = train_and_evaluate_models(db)
+    if not active_model or not active_model.artifact_path or not Path(active_model.artifact_path).exists():
+        try:
+            active_model = train_and_evaluate_models(db)
+        except Exception as exc:
+            raise ValueError("Active model artifact is missing and could not be retrained.") from exc
     bundle = joblib.load(active_model.artifact_path)
     return active_model, bundle
 
@@ -622,6 +625,8 @@ def generate_forecasts_for_date(
     meal_slot: Optional[str] = None,
     item_ids: Optional[List[int]] = None,
 ) -> List[Prediction]:
+    if (target_date - date.today()).days > 14:
+        raise ValueError("Forecasts are limited to 14 days ahead.")
     active_model, bundle = get_active_bundle(db)
     baselines = bundle["baselines"]
     item_censoring_rates = bundle["item_censoring_rates"]

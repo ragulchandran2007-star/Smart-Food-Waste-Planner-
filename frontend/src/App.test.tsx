@@ -5,6 +5,7 @@ import { AssumptionsBadge } from "./components/AssumptionsBadge";
 import { UncertaintyBar } from "./components/ui";
 import { TodayPrepSheetPage } from "./pages/TodayPrepSheetPage";
 import { ToastProvider } from "./components/ToastContext";
+import { getNextServiceDate } from "./services/api";
 
 const MOCK_PLANS = [
   {
@@ -89,5 +90,19 @@ describe("Smart Canteen Frontend Components & Pages", () => {
     await waitFor(() => {
       expect(screen.getByText(/Why 138 units\?/i)).toBeInTheDocument();
     });
+  });
+
+  it("formats getNextServiceDate using local calendar date instead of UTC", () => {
+    vi.useFakeTimers();
+    try {
+      // 2026-12-14 01:00 local time (still Dec 14 locally; before 10am -> today)
+      vi.setSystemTime(new Date(2026, 11, 14, 1, 0, 0));
+      expect(getNextServiceDate()).toBe("2026-12-14");
+      // 2026-12-14 23:30 local time (after 10am -> tomorrow Dec 15)
+      vi.setSystemTime(new Date(2026, 11, 14, 23, 30, 0));
+      expect(getNextServiceDate()).toBe("2026-12-15");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

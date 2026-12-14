@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from backend.app.api import (
     auth,
@@ -23,7 +24,7 @@ from backend.app.core.config import get_settings, validate_production_settings
 from backend.app.core.logging_config import logger, request_id_ctx
 from backend.app.core.security import get_current_user
 from backend.app.database.init_db import init_database
-from backend.app.database.session import SessionLocal
+from backend.app.database.session import SessionLocal, get_db
 from backend.app.ml.forecaster import train_and_evaluate_models
 from backend.app.models.entities import ModelVersion
 
@@ -131,19 +132,17 @@ def health_check():
 
 
 @app.get("/ready")
-def readiness_check():
+def readiness_check(db: Session = Depends(get_db)):
     """Readiness probe: verifies DB connectivity and active ML model availability."""
     db_ok = False
     model_ok = False
-    db = SessionLocal()
     try:
         db.execute(text("SELECT 1"))
         db_ok = True
-        model_ok = db.query(ModelVersion).filter(ModelVersion.is_active == True).count() > 0
+        active = db.query(ModelVersion).filter(ModelVersion.is_active == True).first()
+        model_ok = active is not None and bool(active.artifact_path) and Path(active.artifact_path).exists()
     except Exception as exc:
         logger.warning("Readiness check failed: %s", exc)
-    finally:
-        db.close()
 
     if not (db_ok and model_ok):
         return JSONResponse(

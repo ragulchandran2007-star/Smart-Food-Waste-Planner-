@@ -116,6 +116,8 @@ def parse_and_validate_csv(
         is_dup = (svc_date, meal_slot, food_item.id) in existing_keys
         if is_dup:
             duplicates += 1
+        else:
+            existing_keys.add((svc_date, meal_slot, food_item.id))
 
         rec_status, rec_diff = compute_reconciliation(prep, sold, leftover, other_disp)
         if rec_status == "mismatch":

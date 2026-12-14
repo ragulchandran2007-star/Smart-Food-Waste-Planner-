@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from backend.app.core.security import require_manager
 from backend.app.database.session import get_db
 from backend.app.ml.feature_cache import invalidate_feature_cache
-from backend.app.models.entities import FoodItem, User
+from backend.app.models.entities import DailyRecord, FoodItem, ManagerOverride, Prediction, PreparationPlan, User
 from backend.app.schemas.schemas import FoodItemCreate, FoodItemOut, FoodItemUpdate
 from backend.app.services.reconciliation import log_audit
 
@@ -90,17 +90,28 @@ def deactivate_or_delete_food_item(
     item_id: int,
     hard_delete: bool = False,
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
     item = db.query(FoodItem).filter(FoodItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Food item not found.")
     if hard_delete:
+        has_history = (
+            db.query(DailyRecord).filter(DailyRecord.item_id == item.id).first() is not None
+            or db.query(Prediction).filter(Prediction.item_id == item.id).first() is not None
+            or db.query(PreparationPlan).filter(PreparationPlan.item_id == item.id).first() is not None
+            or db.query(ManagerOverride).filter(ManagerOverride.item_id == item.id).first() is not None
+        )
+        if has_history:
+            raise HTTPException(
+                status_code=400,
+                detail="Menu items with historical records can only be deactivated.",
+            )
         db.delete(item)
-        log_audit(db, "DELETE_FOOD_ITEM", "FoodItem", item.item_code, f"Deleted {item.name}.")
+        log_audit(db, "DELETE_FOOD_ITEM", "FoodItem", item.item_code, f"Deleted {item.name}.", actor=manager.username)
     else:
         item.is_active = False
-        log_audit(db, "DEACTIVATE_FOOD_ITEM", "FoodItem", item.item_code, f"Deactivated {item.name}.")
+        log_audit(db, "DEACTIVATE_FOOD_ITEM", "FoodItem", item.item_code, f"Deactivated {item.name}.", actor=manager.username)
     db.commit()
     invalidate_feature_cache()
     return {"status": "ok", "item_id": item_id, "hard_delete": hard_delete}
