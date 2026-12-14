@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowLeft, CheckCircle2, Leaf, Mail } from "lucide-react";
-import loginHeroImg from "../assets/login-hero.jpg";
+import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Leaf, Mail } from "lucide-react";
 import { api } from "../services/api";
 import { useAuth } from "../components/AuthContext";
 import { useToast } from "../components/ToastContext";
 
-type AuthMode = "email" | "register";
+type AuthMode = "signin" | "otp" | "register";
 
 declare global {
   interface Window {
@@ -22,7 +21,11 @@ declare global {
 }
 
 export const LoginPage: React.FC = () => {
-  const [mode, setMode] = useState<AuthMode>("email");
+  const [mode, setMode] = useState<AuthMode>("signin");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -47,6 +50,7 @@ export const LoginPage: React.FC = () => {
   const [googleEmail, setGoogleEmail] = useState("");
   const [googleName, setGoogleName] = useState("");
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
+  const globeCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const { login, register, verifyOtp, googleSignIn } = useAuth();
   const { addToast } = useToast();
@@ -79,8 +83,78 @@ export const LoginPage: React.FC = () => {
     return () => clearTimeout(t);
   }, [resendCooldown]);
 
+  // Animated 3D dotted globe on the dark left panel
   useEffect(() => {
-    if (mode !== "email" || !googleClientId) return;
+    const canvas = globeCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    let width = (canvas.width = canvas.parentElement?.clientWidth || 600);
+    let height = (canvas.height = canvas.parentElement?.clientHeight || 700);
+
+    const dots: Array<{ lat: number; lon: number }> = [];
+    for (let i = 0; i < 420; i++) {
+      const lat = Math.acos(1 - (2 * (i + 0.5)) / 420) - Math.PI / 2;
+      const lon = Math.PI * (1 + Math.sqrt(5)) * i;
+      dots.push({ lat, lon });
+    }
+
+    let angle = 0;
+    let rafId = 0;
+
+    const onResize = () => {
+      if (!canvas.parentElement) return;
+      width = canvas.width = canvas.parentElement.clientWidth;
+      height = canvas.height = canvas.parentElement.clientHeight;
+    };
+    window.addEventListener("resize", onResize);
+
+    const draw = () => {
+      angle += 0.0035;
+      ctx.clearRect(0, 0, width, height);
+
+      const cx = width * 0.52;
+      const cy = height * 0.44;
+      const r = Math.min(width, height) * 0.36;
+
+      const glow = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.25);
+      glow.addColorStop(0, "rgba(22, 163, 74, 0.14)");
+      glow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, width, height);
+
+      for (const d of dots) {
+        const x3d = Math.cos(d.lat) * Math.cos(d.lon + angle);
+        const y3d = Math.sin(d.lat);
+        const z3d = Math.cos(d.lat) * Math.sin(d.lon + angle);
+
+        if (z3d > -0.2) {
+          const px = cx + x3d * r;
+          const py = cy + y3d * r;
+          const depth = (z3d + 1) / 2;
+          ctx.fillStyle = depth > 0.72 ? `rgba(52, 211, 153, ${depth * 0.75})` : `rgba(148, 163, 184, ${depth * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.0 + depth * 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      if (!prefersReducedMotion) {
+        rafId = requestAnimationFrame(draw);
+      }
+    };
+    draw();
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", onResize);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (mode !== "signin" || !googleClientId) return;
     const scriptId = "google-gsi-script";
     const initGsi = () => {
       if (window.google?.accounts?.id && googleBtnRef.current) {
@@ -121,6 +195,23 @@ export const LoginPage: React.FC = () => {
       initGsi();
     }
   }, [mode, googleClientId]);
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      await login(username, password);
+      addToast("Welcome back!");
+      navigate("/");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Invalid credentials";
+      setFormError(msg);
+      addToast(msg, "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const sendOtp = async () => {
     setFormError(null);
@@ -262,17 +353,9 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-white">
-      {/* Left High-Definition Hero Panel (50% desktop) */}
-      <div className="relative lg:w-1/2 min-h-[260px] lg:min-h-screen bg-[#070B14] text-white overflow-hidden flex flex-col justify-between p-8 lg:p-12">
-        <img
-          src={loginHeroImg}
-          alt="Fresh sustainable canteen meal prep bowls on slate counter"
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-        <div
-          className="absolute inset-0 bg-gradient-to-t from-[#070B14]/90 via-[#070B14]/40 to-[#070B14]/55 pointer-events-none"
-          aria-hidden="true"
-        />
+      {/* Left Dark Hero Panel (50% desktop) */}
+      <div className="relative lg:w-1/2 min-h-[240px] lg:min-h-screen bg-[#070B14] text-white overflow-hidden flex flex-col justify-between p-8 lg:p-12">
+        <canvas ref={globeCanvasRef} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true" />
 
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -308,112 +391,72 @@ export const LoginPage: React.FC = () => {
             </div>
           )}
 
-          {mode === "email" && (
+          {mode === "signin" && (
             <>
               <div>
-                <h2 className="text-2xl font-bold tracking-tight text-slate-900">Sign in with Email</h2>
-                <p className="text-sm text-slate-500 mt-1.5">
-                  Enter your email to receive a 6-digit verification code, or continue with Google.
-                </p>
+                <h2 className="text-2xl font-bold tracking-tight text-slate-900">Welcome back!</h2>
+                <h3 className="text-2xl font-bold tracking-tight text-slate-900">Login to your account</h3>
+                <p className="text-sm text-slate-500 mt-2">It&apos;s nice to see you again. Ready to plan today&apos;s prep?</p>
               </div>
 
-              {showSetPwd ? (
-                <form onSubmit={handleSetPassword} className="space-y-4">
-                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-900">
-                    <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
-                    <span>Email verified! Optionally create a password (8+ chars, letter + number).</span>
-                  </div>
+              <form onSubmit={handleSignIn} className="space-y-4">
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Your username or email"
+                  className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
+                />
+                <div className="relative">
                   <input
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     required
-                    minLength={8}
-                    value={newPasswordAfterOtp}
-                    onChange={(e) => setNewPasswordAfterOtp(e.target.value)}
-                    placeholder="Create password (min 8 chars, letter + number)"
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Your password"
+                    className="w-full px-4 py-3 pr-11 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
                   />
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => navigate("/")} className="px-4 py-2.5 rounded-lg border border-slate-300 text-sm">
-                      Skip
-                    </button>
-                    <button type="submit" disabled={submitting} className="flex-1 py-2.5 rounded-lg bg-[#16A34A] text-white text-sm font-semibold">
-                      Save Password &amp; Continue
-                    </button>
-                  </div>
-                </form>
-              ) : !otpSent ? (
-                <form onSubmit={handleRequestOtp} className="space-y-4">
-                  <div className="relative">
-                    <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-3.5" />
-                    <input
-                      type="email"
-                      required
-                      value={otpEmail}
-                      onChange={(e) => setOtpEmail(e.target.value)}
-                      placeholder="you@campus.edu"
-                      className="w-full pl-10 pr-4 py-3 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold shadow-xs transition-colors disabled:opacity-50"
-                  >
-                    {submitting ? "Sending verification code..." : "Send Verification Code"}
-                  </button>
-                </form>
-              ) : (
-                <div className="space-y-4">
-                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-                    We sent a 6-digit verification code to <strong>{otpEmail}</strong>. Please check your inbox.
-                  </div>
-                  <div className="flex justify-between gap-2" aria-label="6-digit OTP inputs">
-                    {otpDigits.map((digit, i) => (
-                      <input
-                        key={i}
-                        ref={(el) => {
-                          otpInputsRef.current[i] = el;
-                        }}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={6}
-                        value={digit}
-                        onChange={(e) => handleOtpDigitChange(i, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                        aria-label={`OTP digit ${i + 1}`}
-                        className="w-11 h-12 rounded-lg border border-slate-300 text-center font-mono text-lg font-bold focus:outline-none focus:ring-2 focus:ring-[#16A34A]/40 focus:border-[#16A34A]"
-                      />
-                    ))}
-                  </div>
                   <button
                     type="button"
-                    disabled={submitting || otpDigits.some((d) => !d)}
-                    onClick={() => submitOtpCode(otpDigits.join(""))}
-                    className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold disabled:opacity-50"
+                    onClick={() => setShowPassword((s) => !s)}
+                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-600"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
                   >
-                    {submitting ? "Verifying..." : "Verify Code & Sign In"}
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
-                  <div className="flex items-center justify-between text-xs text-slate-500">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setOtpSent(false);
-                        setOtpDigits(["", "", "", "", "", ""]);
-                      }}
-                      className="text-blue-600 hover:underline font-medium"
-                    >
-                      Change email
-                    </button>
-                    {resendCooldown > 0 ? (
-                      <span>Resend code in {resendCooldown}s</span>
-                    ) : (
-                      <button type="button" onClick={sendOtp} className="text-blue-600 hover:underline font-semibold">
-                        Resend code
-                      </button>
-                    )}
-                  </div>
                 </div>
-              )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold shadow-xs transition-colors disabled:opacity-50"
+                >
+                  {submitting ? "Signing in..." : "Log In"}
+                </button>
+
+                <div className="flex items-center justify-between text-xs text-slate-600 pt-1">
+                  <label className="inline-flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={rememberMe}
+                      onChange={(e) => setRememberMe(e.target.checked)}
+                      className="rounded border-slate-300 accent-slate-900"
+                    />
+                    <span>Remember me</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("otp");
+                      setOtpSent(false);
+                    }}
+                    className="text-blue-600 hover:underline font-medium"
+                  >
+                    Forgot password? (Use OTP)
+                  </button>
+                </div>
+              </form>
 
               <div className="relative flex py-1 items-center">
                 <div className="flex-grow border-t border-slate-200" />
@@ -473,6 +516,18 @@ export const LoginPage: React.FC = () => {
                     </div>
                   </form>
                 )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("otp");
+                    setOtpSent(false);
+                  }}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-800 transition-colors"
+                >
+                  <Mail className="h-4 w-4 text-slate-600" />
+                  Sign in with Email OTP
+                </button>
               </div>
 
               <div className="text-center text-xs text-slate-600 pt-2">
@@ -509,6 +564,100 @@ export const LoginPage: React.FC = () => {
                 </button>
               </div>
             </>
+          )}
+
+          {mode === "otp" && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight">Email OTP Verification</h2>
+                <p className="text-sm text-slate-500 mt-1">Sign in securely with a 6-digit verification code.</p>
+              </div>
+
+              {showSetPwd ? (
+                <form onSubmit={handleSetPassword} className="space-y-4">
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-900">
+                    <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
+                    <span>Email verified! Optionally create a password (8+ chars, letter + number).</span>
+                  </div>
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={newPasswordAfterOtp}
+                    onChange={(e) => setNewPasswordAfterOtp(e.target.value)}
+                    placeholder="Create password (min 8 chars, letter + number)"
+                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm"
+                  />
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => navigate("/")} className="px-4 py-2.5 rounded-lg border border-slate-300 text-sm">
+                      Skip
+                    </button>
+                    <button type="submit" disabled={submitting} className="flex-1 py-2.5 rounded-lg bg-[#16A34A] text-white text-sm font-semibold">
+                      Save Password &amp; Continue
+                    </button>
+                  </div>
+                </form>
+              ) : !otpSent ? (
+                <form onSubmit={handleRequestOtp} className="space-y-4">
+                  <input
+                    type="email"
+                    required
+                    value={otpEmail}
+                    onChange={(e) => setOtpEmail(e.target.value)}
+                    placeholder="Enter your email address"
+                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm"
+                  />
+                  <button type="submit" disabled={submitting} className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold">
+                    {submitting ? "Sending..." : "Send 6-Digit OTP"}
+                  </button>
+                </form>
+              ) : (
+                <div className="space-y-4">
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                    We sent a 6-digit verification code to <strong>{otpEmail}</strong>. Please check your inbox.
+                  </div>
+                  <div className="flex justify-between gap-2" aria-label="6-digit OTP inputs">
+                    {otpDigits.map((digit, i) => (
+                      <input
+                        key={i}
+                        ref={(el) => {
+                          otpInputsRef.current[i] = el;
+                        }}
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={digit}
+                        onChange={(e) => handleOtpDigitChange(i, e.target.value)}
+                        onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                        aria-label={`OTP digit ${i + 1}`}
+                        className="w-11 h-12 rounded-lg border border-slate-300 text-center font-mono text-lg font-bold focus:outline-none focus:ring-2 focus:ring-[#16A34A]/40 focus:border-[#16A34A]"
+                      />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting || otpDigits.some((d) => !d)}
+                    onClick={() => submitOtpCode(otpDigits.join(""))}
+                    className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold disabled:opacity-50"
+                  >
+                    {submitting ? "Verifying..." : "Verify OTP & Log In"}
+                  </button>
+                  <div className="text-center text-xs text-slate-500">
+                    {resendCooldown > 0 ? (
+                      <span>Resend OTP in {resendCooldown}s</span>
+                    ) : (
+                      <button type="button" onClick={sendOtp} className="text-blue-600 hover:underline font-semibold">
+                        Resend OTP
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <button type="button" onClick={() => setMode("signin")} className="text-xs text-blue-600 hover:underline font-medium">
+                ← Back to password login
+              </button>
+            </div>
           )}
 
           {mode === "register" && (
@@ -574,8 +723,8 @@ export const LoginPage: React.FC = () => {
 
               <div className="text-center text-xs text-slate-600">
                 Already have an account?{" "}
-                <button type="button" onClick={() => setMode("email")} className="text-blue-600 hover:underline font-semibold">
-                  Sign in with Email
+                <button type="button" onClick={() => setMode("signin")} className="text-blue-600 hover:underline font-semibold">
+                  Log in
                 </button>
               </div>
             </div>
