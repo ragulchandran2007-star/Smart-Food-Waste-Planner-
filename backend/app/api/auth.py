@@ -1,4 +1,5 @@
 import hashlib
+import re
 import secrets
 import smtplib
 from datetime import datetime, timedelta, timezone
@@ -35,10 +36,12 @@ from backend.app.database.init_db import seed_items_and_records
 from backend.app.database.session import get_db
 from backend.app.ml.feature_cache import invalidate_feature_cache
 from backend.app.models.entities import (
+    CostAssumption,
     DailyRecord,
     Event,
     FoodItem,
     ManagerOverride,
+    Organization,
     OtpCode,
     PreparationPlan,
     Prediction,
@@ -204,6 +207,31 @@ def _send_otp_email(to_email: str, code: str, purpose: str) -> bool:
     return True
 
 
+def _create_personal_organization(db: Session, email: str, full_name: str) -> int:
+    """Provision an isolated organization and default cost profile for a new individual account."""
+    local_part = email.split("@")[0] if "@" in email else email
+    base_slug = re.sub(r"[^a-z0-9]+", "-", local_part.lower()).strip("-") or "canteen"
+    slug = f"{base_slug[:40]}-{secrets.token_hex(4)}"
+    org_name = f"{(full_name or local_part).strip()[:80]} Canteen"
+    org = Organization(name=org_name, slug=slug)
+    db.add(org)
+    db.flush()
+    db.add(
+        CostAssumption(
+            organization_id=org.id,
+            name=f"Default Policy ({slug})",
+            shortage_penalty_per_unit=25.0,
+            waste_disposal_cost_per_unit=3.0,
+            conservative_service_level=0.50,
+            balanced_service_level=0.72,
+            high_demand_service_level=0.90,
+            time_horizon_days=30,
+            is_active=True,
+        )
+    )
+    return int(org.id)
+
+
 def _token_for_user(user: User, response: Optional[Response] = None, remember_me: bool = True) -> TokenResponse:
     access_token = create_access_token(subject=user.username, role=user.role, expires_delta=timedelta(minutes=30))
     if response is not None:
@@ -323,7 +351,6 @@ def register_with_password(payload: RegisterRequest, db: Session = Depends(get_d
         raise HTTPException(status_code=400, detail="An account with this email already exists.")
 
     assigned_role = "viewer"
-    assigned_org_id = 1
     if payload.invite_token:
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         invite = (
@@ -340,6 +367,8 @@ def register_with_password(payload: RegisterRequest, db: Session = Depends(get_d
         assigned_role = invite.role
         assigned_org_id = invite.organization_id
         invite.used = True
+    else:
+        assigned_org_id = _create_personal_organization(db, email, payload.full_name)
 
     user = User(
         organization_id=assigned_org_id,
@@ -440,10 +469,13 @@ def verify_email_otp(payload: OtpVerifyRequest, request: Request, response: Resp
 
     user = db.query(User).filter((User.email == email) | (User.username == email)).first()
     if not user:
+        display_name = email.split("@")[0].replace(".", " ").title()
+        org_id = _create_personal_organization(db, email, display_name)
         user = User(
+            organization_id=org_id,
             username=email,
             email=email,
-            full_name=email.split("@")[0].replace(".", " ").title(),
+            full_name=display_name,
             password_hash=hash_password(secrets.token_urlsafe(24)),
             role="viewer",
             auth_provider="otp",
@@ -520,7 +552,9 @@ def google_sign_in(payload: GoogleAuthRequest, response: Response, db: Session =
 
     user = db.query(User).filter((User.email == email) | (User.username == email)).first()
     if not user:
+        org_id = _create_personal_organization(db, email, full_name)
         user = User(
+            organization_id=org_id,
             username=email,
             email=email,
             full_name=full_name,

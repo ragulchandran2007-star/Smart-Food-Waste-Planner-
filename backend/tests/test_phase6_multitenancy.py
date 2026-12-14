@@ -102,3 +102,61 @@ def test_cross_tenant_isolation_between_organizations(client: TestClient, manage
     assert rep_b["rows"] == []
     active_b = client.get("/api/v1/models/active", headers=headers_b)
     assert active_b.status_code == 404
+
+
+def test_different_email_signups_get_separate_organizations(client: TestClient, monkeypatch):
+    from backend.app.api import auth as auth_mod
+    from backend.app.core.rate_limit import auth_ip_limiter
+    from backend.app.database.session import SessionLocal
+    from backend.app.models.entities import RateLimitHit
+
+    def _clear_rate_limits():
+        auth_ip_limiter._hits.clear()
+        auth_mod.otp_email_limiter._hits.clear()
+        db_rl = SessionLocal()
+        try:
+            db_rl.query(RateLimitHit).delete(synchronize_session=False)
+            db_rl.commit()
+        finally:
+            db_rl.close()
+
+    _clear_rate_limits()
+
+    monkeypatch.setattr(auth_mod.settings, "SMTP_HOST", "smtp.example.com")
+    monkeypatch.setattr(auth_mod.settings, "SMTP_USER", "noreply@example.com")
+    monkeypatch.setattr(auth_mod.settings, "SMTP_PASSWORD", "test-pass")
+    codes = {}
+
+    def fake_send(to_email: str, code: str, purpose: str) -> bool:
+        codes[to_email] = code
+        return True
+
+    monkeypatch.setattr(auth_mod, "_send_otp_email", fake_send)
+
+    # User 1 signs up via /register and verifies via OTP
+    r1 = client.post(
+        "/api/v1/auth/register",
+        json={"email": "alice.canteen@campus.edu", "full_name": "Alice", "password": "AlicePassword123"},
+    )
+    assert r1.status_code == 201
+    assert client.post("/api/v1/auth/otp/request", json={"email": "alice.canteen@campus.edu", "purpose": "login"}).status_code == 200
+    v1 = client.post("/api/v1/auth/otp/verify", json={"email": "alice.canteen@campus.edu", "otp": codes["alice.canteen@campus.edu"]})
+    assert v1.status_code == 200
+    tok1 = v1.json()["access_token"]
+
+    # User 2 signs in via OTP directly
+    assert client.post("/api/v1/auth/otp/request", json={"email": "bob.canteen@campus.edu", "purpose": "login"}).status_code == 200
+    v2 = client.post("/api/v1/auth/otp/verify", json={"email": "bob.canteen@campus.edu", "otp": codes["bob.canteen@campus.edu"]})
+    assert v2.status_code == 200
+    tok2 = v2.json()["access_token"]
+
+    me1 = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tok1}"}).json()
+    me2 = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {tok2}"}).json()
+    assert me1["organization_id"] != 1
+    assert me2["organization_id"] != 1
+    assert me1["organization_id"] != me2["organization_id"]
+
+    # Neither user sees Org 1's 8 seeded items
+    assert client.get("/api/v1/food-items", headers={"Authorization": f"Bearer {tok1}"}).json() == []
+    assert client.get("/api/v1/food-items", headers={"Authorization": f"Bearer {tok2}"}).json() == []
+    _clear_rate_limits()
