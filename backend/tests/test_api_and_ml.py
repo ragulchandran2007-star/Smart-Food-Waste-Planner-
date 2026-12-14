@@ -437,3 +437,16 @@ def test_register_email_otp_set_password_and_google_auth(client: TestClient):
     assert goog.status_code == 200
     assert goog.json()["auth_provider"] == "google"
     assert goog.json()["email"] == "canteen.lead@gmail.com"
+    assert "sc_refresh_token" in goog.cookies
+
+    # 5. Refresh cookie & logout
+    ref = client.post("/api/v1/auth/refresh")
+    assert ref.status_code == 200
+    assert ref.json()["access_token"]
+    assert client.post("/api/v1/auth/logout").status_code == 200
+
+    # 6. Weak password & extra="forbid" rejected (422)
+    weak = client.post("/api/v1/auth/register", json={"email": "w@campus.edu", "full_name": "Weak", "password": "onlyletters"})
+    assert weak.status_code == 422
+    mass_assign = client.post("/api/v1/auth/login", json={"username": "manager", "password": "x", "is_admin": True})
+    assert mass_assign.status_code == 422

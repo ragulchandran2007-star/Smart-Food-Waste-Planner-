@@ -5,15 +5,17 @@ from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from typing import Optional
 
+import jwt
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
 from backend.app.core.logging_config import logger
-from backend.app.core.rate_limit import rate_limit_upload
+from backend.app.core.rate_limit import SlidingWindowRateLimiter, rate_limit_upload
 from backend.app.core.security import (
+    ALGORITHM,
     create_access_token,
     get_current_user,
     hash_password,
@@ -37,35 +39,58 @@ from backend.app.models.entities import (
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 settings = get_settings()
+otp_email_limiter = SlidingWindowRateLimiter(max_requests=5, window_seconds=600)
+REFRESH_COOKIE_NAME = "sc_refresh_token"
 
 
 class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     username: str = Field(..., description="Username or email address", examples=["manager"])
     password: str = Field(..., examples=["canteen-manager-demo"])
+    remember_me: bool = True
 
 
 class RegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     email: str = Field(..., min_length=5, max_length=160)
     full_name: str = Field(..., min_length=2, max_length=120)
     password: str = Field(..., min_length=8, max_length=128)
     role: str = Field(default="manager", pattern="^(manager|viewer)$")
 
+    @field_validator("password")
+    @classmethod
+    def check_strength(cls, v: str) -> str:
+        if not any(c.isalpha() for c in v) or not any(c.isdigit() for c in v):
+            raise ValueError("Password must include at least one letter and one number.")
+        return v
+
 
 class OtpRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     email: str = Field(..., min_length=5, max_length=160)
     purpose: str = Field(default="login", pattern="^(login|register|reset_password)$")
 
 
 class OtpVerifyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     email: str = Field(..., min_length=5, max_length=160)
     otp: str = Field(..., min_length=6, max_length=6)
 
 
 class SetPasswordRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     new_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def check_strength(cls, v: str) -> str:
+        if not any(c.isalpha() for c in v) or not any(c.isdigit() for c in v):
+            raise ValueError("Password must include at least one letter and one number.")
+        return v
 
 
 class GoogleAuthRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     id_token: Optional[str] = None
     demo_email: Optional[str] = None
     demo_name: Optional[str] = None
@@ -110,10 +135,23 @@ def _send_otp_email(to_email: str, code: str, purpose: str) -> bool:
     return True
 
 
-def _token_for_user(user: User) -> TokenResponse:
-    token = create_access_token(subject=user.username, role=user.role)
+def _token_for_user(user: User, response: Optional[Response] = None, remember_me: bool = True) -> TokenResponse:
+    access_token = create_access_token(subject=user.username, role=user.role, expires_delta=timedelta(minutes=30))
+    if response is not None:
+        refresh_days = 14 if remember_me else 1
+        refresh_token = create_access_token(
+            subject=user.username, role=user.role, expires_delta=timedelta(days=refresh_days)
+        )
+        response.set_cookie(
+            key=REFRESH_COOKIE_NAME,
+            value=refresh_token,
+            httponly=True,
+            samesite="lax",
+            secure=(settings.APP_ENV == "production"),
+            max_age=refresh_days * 86400,
+        )
     return TokenResponse(
-        access_token=token,
+        access_token=access_token,
         username=user.username,
         email=user.email,
         full_name=user.full_name,
@@ -123,7 +161,7 @@ def _token_for_user(user: User) -> TokenResponse:
 
 
 @router.post("/login", response_model=TokenResponse)
-def login(payload: LoginRequest, db: Session = Depends(get_db)):
+def login(payload: LoginRequest, response: Response, db: Session = Depends(get_db)):
     ident = payload.username.strip()
     user = (
         db.query(User)
@@ -132,11 +170,38 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     )
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials.")
-    return _token_for_user(user)
+    return _token_for_user(user, response, remember_me=payload.remember_me)
+
+
+@router.post("/refresh", response_model=TokenResponse)
+def refresh_session(
+    response: Response,
+    sc_refresh_token: Optional[str] = Cookie(default=None),
+    db: Session = Depends(get_db),
+):
+    if not sc_refresh_token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No refresh cookie present.")
+    try:
+        payload = jwt.decode(sc_refresh_token, settings.JWT_SECRET_KEY, algorithms=[ALGORITHM])
+        username = payload.get("sub")
+        if not username:
+            raise HTTPException(status_code=401, detail="Invalid refresh token.")
+    except jwt.PyJWTError:
+        raise HTTPException(status_code=401, detail="Expired or invalid refresh token.")
+    user = db.query(User).filter(User.username == username, User.is_active == True).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="User not found.")
+    return _token_for_user(user, response, remember_me=True)
+
+
+@router.post("/logout")
+def logout_session(response: Response):
+    response.delete_cookie(key=REFRESH_COOKIE_NAME)
+    return {"status": "ok"}
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-def register_with_password(payload: RegisterRequest, db: Session = Depends(get_db)):
+def register_with_password(payload: RegisterRequest, response: Response, db: Session = Depends(get_db)):
     email = _normalize_email(payload.email)
     if db.query(User).filter((User.email == email) | (User.username == email)).first():
         raise HTTPException(status_code=400, detail="An account with this email already exists.")
@@ -154,12 +219,13 @@ def register_with_password(payload: RegisterRequest, db: Session = Depends(get_d
     db.add(user)
     db.commit()
     db.refresh(user)
-    return _token_for_user(user)
+    return _token_for_user(user, response)
 
 
 @router.post("/otp/request", dependencies=[Depends(rate_limit_upload)])
 def request_email_otp(payload: OtpRequest, db: Session = Depends(get_db)):
     email = _normalize_email(payload.email)
+    otp_email_limiter.check(f"otp:{email}")
     code = f"{secrets.randbelow(1_000_000):06d}"
     expires = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(minutes=10)
 
@@ -191,7 +257,7 @@ def request_email_otp(payload: OtpRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/otp/verify", response_model=TokenResponse)
-def verify_email_otp(payload: OtpVerifyRequest, db: Session = Depends(get_db)):
+def verify_email_otp(payload: OtpVerifyRequest, response: Response, db: Session = Depends(get_db)):
     email = _normalize_email(payload.email)
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     otp_row = (
@@ -234,7 +300,7 @@ def verify_email_otp(payload: OtpVerifyRequest, db: Session = Depends(get_db)):
         user.email_verified = True
     db.commit()
     db.refresh(user)
-    return _token_for_user(user)
+    return _token_for_user(user, response)
 
 
 @router.post("/set-password")
@@ -249,7 +315,7 @@ def set_or_create_password(
 
 
 @router.post("/google", response_model=TokenResponse)
-def google_sign_in(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
+def google_sign_in(payload: GoogleAuthRequest, response: Response, db: Session = Depends(get_db)):
     """
     Verify Google Identity Services ID token (or local dev Google simulation when
     GOOGLE_CLIENT_ID is unset in development mode).
@@ -299,7 +365,7 @@ def google_sign_in(payload: GoogleAuthRequest, db: Session = Depends(get_db)):
         db.add(user)
         db.commit()
         db.refresh(user)
-    return _token_for_user(user)
+    return _token_for_user(user, response)
 
 
 @router.get("/me")

@@ -56,6 +56,7 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   }
 
   const res = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
     ...options,
     headers: {
       ...headers,
@@ -81,8 +82,10 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  login: (username: string, password: string) =>
-    request<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  login: (username: string, password: string, remember_me = true) =>
+    request<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ username, password, remember_me }) }),
+  refresh: () => request<LoginResponse>("/auth/refresh", { method: "POST" }),
+  logoutServer: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
   register: (body: { email: string; full_name: string; password: string; role: "manager" | "viewer" }) =>
     request<LoginResponse>("/auth/register", { method: "POST", body: JSON.stringify(body) }),
   requestOtp: (email: string, purpose: "login" | "register" | "reset_password" = "login") =>

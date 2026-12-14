@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, Leaf, Mail } from "lucide-react";
+import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Leaf, Mail } from "lucide-react";
 import { api } from "../services/api";
 import { useAuth } from "../components/AuthContext";
 import { useToast } from "../components/ToastContext";
@@ -24,16 +24,20 @@ export const LoginPage: React.FC = () => {
   const [mode, setMode] = useState<AuthMode>("signin");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
-  // OTP state
+  // 6-box OTP state
   const [otpEmail, setOtpEmail] = useState("");
   const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
+  const [otpDigits, setOtpDigits] = useState<string[]>(["", "", "", "", "", ""]);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [devOtpPreview, setDevOtpPreview] = useState<string | null>(null);
   const [showSetPwd, setShowSetPwd] = useState(false);
   const [newPasswordAfterOtp, setNewPasswordAfterOtp] = useState("");
+  const otpInputsRef = useRef<Array<HTMLInputElement | null>>([]);
 
   // Register state
   const [regName, setRegName] = useState("");
@@ -55,7 +59,17 @@ export const LoginPage: React.FC = () => {
 
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
-  // Animated 3D dotted globe on the dark left panel (matching HackerRank aesthetic)
+  useEffect(() => {
+    setFormError(null);
+  }, [mode]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendCooldown]);
+
+  // Animated 3D dotted globe on the dark left panel
   useEffect(() => {
     const canvas = globeCanvasRef.current;
     if (!canvas) return;
@@ -91,7 +105,6 @@ export const LoginPage: React.FC = () => {
       const cy = height * 0.44;
       const r = Math.min(width, height) * 0.36;
 
-      // Subtle emerald glow behind globe
       const glow = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.25);
       glow.addColorStop(0, "rgba(22, 163, 74, 0.14)");
       glow.addColorStop(1, "rgba(0,0,0,0)");
@@ -139,7 +152,9 @@ export const LoginPage: React.FC = () => {
               addToast("Signed in with Google");
               navigate("/");
             } catch (e: unknown) {
-              addToast(e instanceof Error ? e.message : "Google Sign-In failed", "error");
+              const msg = e instanceof Error ? e.message : "Google Sign-In failed";
+              setFormError(msg);
+              addToast(msg, "error");
             }
           },
         });
@@ -167,13 +182,36 @@ export const LoginPage: React.FC = () => {
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     setSubmitting(true);
     try {
       await login(username, password);
       addToast("Welcome back!");
       navigate("/");
     } catch (err: unknown) {
-      addToast(err instanceof Error ? err.message : "Invalid credentials", "error");
+      const msg = err instanceof Error ? err.message : "Invalid credentials";
+      setFormError(msg);
+      addToast(msg, "error");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const sendOtp = async () => {
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      const res = await api.requestOtp(otpEmail, "login");
+      setOtpSent(true);
+      setOtpDigits(["", "", "", "", "", ""]);
+      setResendCooldown(45);
+      setDevOtpPreview(res.dev_otp_preview || null);
+      addToast(res.message);
+      setTimeout(() => otpInputsRef.current[0]?.focus(), 50);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to send OTP";
+      setFormError(msg);
+      addToast(msg, "error");
     } finally {
       setSubmitting(false);
     }
@@ -181,42 +219,76 @@ export const LoginPage: React.FC = () => {
 
   const handleRequestOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    await sendOtp();
+  };
+
+  const submitOtpCode = async (code: string) => {
+    setFormError(null);
     setSubmitting(true);
     try {
-      const res = await api.requestOtp(otpEmail, "login");
-      setOtpSent(true);
-      setDevOtpPreview(res.dev_otp_preview || null);
-      addToast(res.message);
+      await verifyOtp(otpEmail, code);
+      addToast(`Verified ${otpEmail}`);
+      setShowSetPwd(true);
     } catch (err: unknown) {
-      addToast(err instanceof Error ? err.message : "Failed to send OTP", "error");
+      const msg = err instanceof Error ? err.message : "Invalid OTP";
+      setFormError(msg);
+      addToast(msg, "error");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSubmitting(true);
-    try {
-      await verifyOtp(otpEmail, otpCode);
-      addToast(`Verified ${otpEmail}`);
-      setShowSetPwd(true);
-    } catch (err: unknown) {
-      addToast(err instanceof Error ? err.message : "Invalid OTP", "error");
-    } finally {
-      setSubmitting(false);
+  const handleOtpDigitChange = (idx: number, val: string) => {
+    const clean = val.replace(/\D/g, "");
+    if (!clean) {
+      const next = [...otpDigits];
+      next[idx] = "";
+      setOtpDigits(next);
+      return;
+    }
+    if (clean.length > 1) {
+      const chars = clean.slice(0, 6).split("");
+      const next = ["", "", "", "", "", ""];
+      chars.forEach((c, i) => {
+        next[i] = c;
+      });
+      setOtpDigits(next);
+      if (chars.length === 6) {
+        submitOtpCode(next.join(""));
+      } else {
+        otpInputsRef.current[Math.min(5, chars.length)]?.focus();
+      }
+      return;
+    }
+    const next = [...otpDigits];
+    next[idx] = clean;
+    setOtpDigits(next);
+    if (idx < 5) {
+      otpInputsRef.current[idx + 1]?.focus();
+    }
+    if (next.every((d) => d.length === 1)) {
+      submitOtpCode(next.join(""));
+    }
+  };
+
+  const handleOtpKeyDown = (idx: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Backspace" && !otpDigits[idx] && idx > 0) {
+      otpInputsRef.current[idx - 1]?.focus();
     }
   };
 
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     setSubmitting(true);
     try {
       await api.setPassword(newPasswordAfterOtp);
       addToast("Password saved! Redirecting...");
       navigate("/");
     } catch (err: unknown) {
-      addToast(err instanceof Error ? err.message : "Failed to save password", "error");
+      const msg = err instanceof Error ? err.message : "Failed to save password";
+      setFormError(msg);
+      addToast(msg, "error");
     } finally {
       setSubmitting(false);
     }
@@ -224,8 +296,9 @@ export const LoginPage: React.FC = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (regPassword !== regConfirm) {
-      addToast("Passwords do not match.", "error");
+      setFormError("Passwords do not match.");
       return;
     }
     setSubmitting(true);
@@ -234,7 +307,9 @@ export const LoginPage: React.FC = () => {
       addToast(`Account created for ${regEmail}`);
       navigate("/");
     } catch (err: unknown) {
-      addToast(err instanceof Error ? err.message : "Registration failed", "error");
+      const msg = err instanceof Error ? err.message : "Registration failed";
+      setFormError(msg);
+      addToast(msg, "error");
     } finally {
       setSubmitting(false);
     }
@@ -242,22 +317,29 @@ export const LoginPage: React.FC = () => {
 
   const handleDemoGoogle = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     setSubmitting(true);
     try {
       await googleSignIn({ demo_email: googleEmail, demo_name: googleName || undefined });
       addToast(`Signed in with Google (${googleEmail})`);
       navigate("/");
     } catch (err: unknown) {
-      addToast(err instanceof Error ? err.message : "Google Sign-In failed", "error");
+      const msg = err instanceof Error ? err.message : "Google Sign-In failed";
+      setFormError(msg);
+      addToast(msg, "error");
     } finally {
       setSubmitting(false);
     }
   };
 
+  const pwdHasLetter = /[a-zA-Z]/.test(regPassword);
+  const pwdHasNumber = /\d/.test(regPassword);
+  const pwdLongEnough = regPassword.length >= 8;
+
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-white">
       {/* Left Dark Hero Panel (50% desktop) */}
-      <div className="relative lg:w-1/2 min-h-[260px] lg:min-h-screen bg-[#070B14] text-white overflow-hidden flex flex-col justify-between p-8 lg:p-12">
+      <div className="relative lg:w-1/2 min-h-[240px] lg:min-h-screen bg-[#070B14] text-white overflow-hidden flex flex-col justify-between p-8 lg:p-12">
         <canvas ref={globeCanvasRef} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true" />
 
         <div className="relative z-10 flex items-center justify-between">
@@ -275,11 +357,9 @@ export const LoginPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="relative z-10 max-w-md pt-10 lg:pt-0">
+        <div className="relative z-10 max-w-md pt-8 lg:pt-0">
           <div className="text-lg text-slate-300 font-medium">Welcome to</div>
-          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight mt-1">
-            Smart Canteen Planner
-          </h1>
+          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight mt-1">Smart Canteen Planner</h1>
           <p className="text-sm text-slate-400 mt-3 leading-relaxed">
             ML-05 Demand Forecasting &amp; Newsvendor Decision Analytics for zero-waste campus kitchens.
           </p>
@@ -288,7 +368,14 @@ export const LoginPage: React.FC = () => {
 
       {/* Right Crisp White Auth Form Panel (50% desktop) */}
       <div className="lg:w-1/2 flex-1 flex items-center justify-center p-6 sm:p-12 bg-white text-slate-900">
-        <div className="w-full max-w-md space-y-6">
+        <div className="w-full max-w-md space-y-5">
+          {formError && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-800" role="alert">
+              <AlertCircle className="h-4 w-4 text-[#DC2626] shrink-0 mt-0.5" />
+              <span>{formError}</span>
+            </div>
+          )}
+
           {mode === "signin" && (
             <>
               <div>
@@ -298,25 +385,31 @@ export const LoginPage: React.FC = () => {
               </div>
 
               <form onSubmit={handleSignIn} className="space-y-4">
-                <div>
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder="Your username or email"
+                  className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
+                />
+                <div className="relative">
                   <input
-                    type="text"
-                    required
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="Your username or email"
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
-                  />
-                </div>
-                <div>
-                  <input
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Your password"
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
+                    className="w-full px-4 py-3 pr-11 rounded-lg border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:border-[#16A34A]"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    className="absolute right-3 top-3 text-slate-400 hover:text-slate-600"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
 
                 <button
@@ -396,7 +489,7 @@ export const LoginPage: React.FC = () => {
                         Cancel
                       </button>
                       <button type="submit" disabled={submitting} className="flex-1 py-2 rounded-lg bg-[#16A34A] text-white font-semibold">
-                        Sign in with Google Email
+                        {submitting ? "Signing in..." : "Sign in with Google Email"}
                       </button>
                     </div>
                   </form>
@@ -462,7 +555,7 @@ export const LoginPage: React.FC = () => {
                 <form onSubmit={handleSetPassword} className="space-y-4">
                   <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-900">
                     <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
-                    <span>Email verified! Optionally create a password for future logins.</span>
+                    <span>Email verified! Optionally create a password (8+ chars, letter + number).</span>
                   </div>
                   <input
                     type="password"
@@ -470,7 +563,7 @@ export const LoginPage: React.FC = () => {
                     minLength={8}
                     value={newPasswordAfterOtp}
                     onChange={(e) => setNewPasswordAfterOtp(e.target.value)}
-                    placeholder="Create password (min 8 characters)"
+                    placeholder="Create password (min 8 chars, letter + number)"
                     className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm"
                   />
                   <div className="flex gap-2">
@@ -497,26 +590,48 @@ export const LoginPage: React.FC = () => {
                   </button>
                 </form>
               ) : (
-                <form onSubmit={handleVerifyOtp} className="space-y-4">
+                <div className="space-y-4">
                   {devOtpPreview && (
                     <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
                       Local Dev OTP Preview (SMTP unset): <strong className="font-mono text-sm">{devOtpPreview}</strong>
                     </div>
                   )}
-                  <input
-                    type="text"
-                    required
-                    maxLength={6}
-                    pattern="[0-9]{6}"
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value)}
-                    placeholder="Enter 6-digit OTP"
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-center font-mono tracking-widest text-lg"
-                  />
-                  <button type="submit" disabled={submitting} className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold">
-                    Verify OTP &amp; Log In
+                  <div className="flex justify-between gap-2" aria-label="6-digit OTP inputs">
+                    {otpDigits.map((digit, i) => (
+                      <input
+                        key={i}
+                        ref={(el) => {
+                          otpInputsRef.current[i] = el;
+                        }}
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={digit}
+                        onChange={(e) => handleOtpDigitChange(i, e.target.value)}
+                        onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                        aria-label={`OTP digit ${i + 1}`}
+                        className="w-11 h-12 rounded-lg border border-slate-300 text-center font-mono text-lg font-bold focus:outline-none focus:ring-2 focus:ring-[#16A34A]/40 focus:border-[#16A34A]"
+                      />
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting || otpDigits.some((d) => !d)}
+                    onClick={() => submitOtpCode(otpDigits.join(""))}
+                    className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold disabled:opacity-50"
+                  >
+                    {submitting ? "Verifying..." : "Verify OTP & Log In"}
                   </button>
-                </form>
+                  <div className="text-center text-xs text-slate-500">
+                    {resendCooldown > 0 ? (
+                      <span>Resend OTP in {resendCooldown}s</span>
+                    ) : (
+                      <button type="button" onClick={sendOtp} className="text-blue-600 hover:underline font-semibold">
+                        Resend OTP
+                      </button>
+                    )}
+                  </div>
+                </div>
               )}
 
               <button type="button" onClick={() => setMode("signin")} className="text-xs text-blue-600 hover:underline font-medium">
@@ -526,10 +641,10 @@ export const LoginPage: React.FC = () => {
           )}
 
           {mode === "register" && (
-            <div className="space-y-5">
+            <div className="space-y-4">
               <div>
                 <h2 className="text-2xl font-bold tracking-tight">Create your account</h2>
-                <p className="text-sm text-slate-500 mt-1">Register with your email and create a password.</p>
+                <p className="text-sm text-slate-500 mt-1">Register with your email and create a strong password.</p>
               </div>
 
               <form onSubmit={handleRegister} className="space-y-3.5">
@@ -556,9 +671,14 @@ export const LoginPage: React.FC = () => {
                   minLength={8}
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="Create Password (min 8 characters)"
+                  placeholder="Create Password (8+ chars, letter + number)"
                   className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm"
                 />
+                <div className="flex gap-3 text-[11px]">
+                  <span className={pwdLongEnough ? "text-[#16A34A] font-semibold" : "text-slate-400"}>✓ 8+ chars</span>
+                  <span className={pwdHasLetter ? "text-[#16A34A] font-semibold" : "text-slate-400"}>✓ Letter</span>
+                  <span className={pwdHasNumber ? "text-[#16A34A] font-semibold" : "text-slate-400"}>✓ Number</span>
+                </div>
                 <input
                   type="password"
                   required

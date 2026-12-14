@@ -44,15 +44,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     const token = getAuthToken();
     if (!token) {
-      setLoading(false);
+      api
+        .refresh()
+        .then(applySession)
+        .catch(() => setUser(null))
+        .finally(() => setLoading(false));
       return;
     }
     api
       .getMe()
       .then(setUser)
       .catch(() => {
-        setAuthToken(null);
-        setUser(null);
+        api
+          .refresh()
+          .then(applySession)
+          .catch(() => {
+            setAuthToken(null);
+            setUser(null);
+          });
       })
       .finally(() => setLoading(false));
   }, []);
@@ -76,6 +85,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = () => {
     setAuthToken(null);
     setUser(null);
+    api.logoutServer().catch(() => {});
   };
 
   return (
