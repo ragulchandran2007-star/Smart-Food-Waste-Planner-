@@ -139,8 +139,9 @@ def _event_features_for_date_slot(
 def _build_feature_dataframe(
     db: Session,
     censoring_strategy: str = "em_censored_imputation",
+    organization_id: int = 1,
 ) -> pd.DataFrame:
-    cached = get_cached_features(censoring_strategy)
+    cached = get_cached_features(censoring_strategy, organization_id=organization_id)
     if cached is not None:
         _, cached_df = cached
         return cached_df
@@ -148,13 +149,14 @@ def _build_feature_dataframe(
     records = (
         db.query(DailyRecord, FoodItem)
         .join(FoodItem, DailyRecord.item_id == FoodItem.id)
+        .filter(DailyRecord.organization_id == organization_id)
         .order_by(DailyRecord.service_date.asc(), DailyRecord.item_id.asc())
         .all()
     )
     if not records:
         return pd.DataFrame()
 
-    events_list = db.query(Event).all()
+    events_list = db.query(Event).filter(Event.organization_id == organization_id).all()
     ev_cache: Dict[Tuple[date, str], Dict[str, Any]] = {}
 
     rows = []
@@ -218,7 +220,7 @@ def _build_feature_dataframe(
     df["week_of_year"] = df["service_date_dt"].dt.isocalendar().week.astype(int)
     df["is_weekend"] = (df["day_of_week"] >= 5).astype(int)
 
-    set_cached_features(censoring_strategy, df)
+    set_cached_features(censoring_strategy, df, organization_id=organization_id)
     return df
 
 
@@ -346,6 +348,7 @@ def _run_rolling_origin_backtest(
 def train_and_evaluate_models(
     db: Session,
     censoring_strategy: str = "em_censored_imputation",
+    organization_id: int = 1,
 ) -> ModelVersion:
     if not _TRAINING_LOCK.acquire(blocking=False):
         raise RuntimeError("A model training job is already in progress. Please wait for it to finish.")
@@ -353,7 +356,7 @@ def train_and_evaluate_models(
     start_time = time.time()
     logs: List[str] = []
     try:
-        df = _build_feature_dataframe(db, censoring_strategy=censoring_strategy)
+        df = _build_feature_dataframe(db, censoring_strategy=censoring_strategy, organization_id=organization_id)
         if df.empty or df["service_date"].nunique() < 21:
             raise ValueError("Insufficient historical data for chronological train/val/holdout split (need at least 21 service days).")
 
@@ -455,7 +458,7 @@ def train_and_evaluate_models(
         logs.append(f"Refitted {best_name} on Train+Val ({len(refit_df)} rows) for production serving.")
 
         version_tag = datetime.now(timezone.utc).strftime("v%Y%m%d_%H%M%S")
-        models_dir = Path(settings.MODELS_DIR)
+        models_dir = Path(settings.MODELS_DIR) / f"org_{organization_id}"
         models_dir.mkdir(parents=True, exist_ok=True)
         artifact_path = models_dir / f"model_{version_tag}.joblib"
 
@@ -479,9 +482,10 @@ def train_and_evaluate_models(
         joblib.dump(bundle, artifact_path)
 
         duration = round(time.time() - start_time, 3)
-        db.query(ModelVersion).update({ModelVersion.is_active: False})
+        db.query(ModelVersion).filter(ModelVersion.organization_id == organization_id).update({ModelVersion.is_active: False})
 
         mv = ModelVersion(
+            organization_id=organization_id,
             version_tag=version_tag,
             model_name=best_name,
             is_active=True,
@@ -558,16 +562,20 @@ def train_and_evaluate_models(
         _TRAINING_LOCK.release()
 
 
-def get_active_bundle(db: Session) -> Tuple[ModelVersion, Dict[str, Any]]:
+def get_active_bundle(db: Session, organization_id: int = 1) -> Tuple[ModelVersion, Dict[str, Any]]:
     active_model = (
         db.query(ModelVersion)
-        .filter(ModelVersion.is_active == True, ModelVersion.status == "Trained")
+        .filter(
+            ModelVersion.organization_id == organization_id,
+            ModelVersion.is_active == True,
+            ModelVersion.status == "Trained",
+        )
         .order_by(ModelVersion.trained_at.desc())
         .first()
     )
     if not active_model or not active_model.artifact_path or not Path(active_model.artifact_path).exists():
         try:
-            active_model = train_and_evaluate_models(db)
+            active_model = train_and_evaluate_models(db, organization_id=organization_id)
         except Exception as exc:
             raise ValueError("Active model artifact is missing and could not be retrained.") from exc
     bundle = joblib.load(active_model.artifact_path)
@@ -624,19 +632,24 @@ def generate_forecasts_for_date(
     target_date: date,
     meal_slot: Optional[str] = None,
     item_ids: Optional[List[int]] = None,
+    organization_id: int = 1,
 ) -> List[Prediction]:
     if (target_date - date.today()).days > 14:
         raise ValueError("Forecasts are limited to 14 days ahead.")
-    active_model, bundle = get_active_bundle(db)
+    active_model, bundle = get_active_bundle(db, organization_id=organization_id)
     baselines = bundle["baselines"]
     item_censoring_rates = bundle["item_censoring_rates"]
 
-    events_list = db.query(Event).all()
-    hist_df = _build_feature_dataframe(db, censoring_strategy=active_model.censoring_strategy)
+    events_list = db.query(Event).filter(Event.organization_id == organization_id).all()
+    hist_df = _build_feature_dataframe(
+        db,
+        censoring_strategy=active_model.censoring_strategy,
+        organization_id=organization_id,
+    )
     if not hist_df.empty:
         hist_df = hist_df[hist_df["service_date"] < target_date].copy()
 
-    query = db.query(FoodItem).filter(FoodItem.is_active == True)
+    query = db.query(FoodItem).filter(FoodItem.organization_id == organization_id, FoodItem.is_active == True)
     if meal_slot:
         query = query.filter(FoodItem.meal_slot == meal_slot)
     if item_ids:
@@ -646,6 +659,7 @@ def generate_forecasts_for_date(
     item_id_list = [it.id for it in items]
     if item_id_list:
         db.query(Prediction).filter(
+            Prediction.organization_id == organization_id,
             Prediction.target_date == target_date,
             Prediction.item_id.in_(item_id_list),
         ).delete(synchronize_session=False)
@@ -713,6 +727,7 @@ def generate_forecasts_for_date(
                 cens_note = None
 
         pred = Prediction(
+            organization_id=organization_id,
             model_version_id=active_model.id,
             target_date=target_date,
             meal_slot=item.meal_slot,
@@ -734,19 +749,25 @@ def generate_forecasts_for_date(
     return created_preds
 
 
-def score_mentor_holdout_csv(db: Session, csv_bytes: bytes) -> Dict[str, Any]:
+def score_mentor_holdout_csv(db: Session, csv_bytes: bytes, organization_id: int = 1) -> Dict[str, Any]:
     """
-    Phase 1.4: Score an unseen Mentor Holdout CSV using the active model WITHOUT retraining.
+    Score an unseen Holdout CSV using the active model WITHOUT retraining.
     """
-    active_model, bundle = get_active_bundle(db)
+    active_model, bundle = get_active_bundle(db, organization_id=organization_id)
     text = csv_bytes.decode("utf-8-sig", errors="replace")
     rows_raw = list(csv.DictReader(io.StringIO(text)))
     if not rows_raw:
-        raise ValueError("Mentor holdout CSV is empty.")
+        raise ValueError("Holdout CSV is empty.")
 
-    items_by_code = {it.item_code: it for it in db.query(FoodItem).all()}
-    hist_df = _build_feature_dataframe(db, censoring_strategy=active_model.censoring_strategy)
-    events_list = db.query(Event).all()
+    items_by_code = {
+        it.item_code: it for it in db.query(FoodItem).filter(FoodItem.organization_id == organization_id).all()
+    }
+    hist_df = _build_feature_dataframe(
+        db,
+        censoring_strategy=active_model.censoring_strategy,
+        organization_id=organization_id,
+    )
+    events_list = db.query(Event).filter(Event.organization_id == organization_id).all()
 
     scored_rows = []
     y_true_list = []
@@ -851,25 +872,37 @@ def score_mentor_holdout_csv(db: Session, csv_bytes: bytes) -> Dict[str, Any]:
 MIN_REAL_HISTORY_DAYS = 21
 
 
-def get_data_honesty_status(db: Session) -> Dict[str, Any]:
+def get_data_honesty_status(db: Session, organization_id: int = 1) -> Dict[str, Any]:
     """Report real vs sample/synthetic history counts and minimum history threshold."""
     real_dates = {
         r[0]
         for r in db.query(DailyRecord.service_date)
-        .filter(DailyRecord.is_closure_day == False, DailyRecord.data_source != "synthetic")
+        .filter(
+            DailyRecord.organization_id == organization_id,
+            DailyRecord.is_closure_day == False,
+            DailyRecord.data_source != "synthetic",
+        )
         .distinct()
         .all()
     }
     sample_dates = {
         r[0]
         for r in db.query(DailyRecord.service_date)
-        .filter(DailyRecord.is_closure_day == False, DailyRecord.data_source == "synthetic")
+        .filter(
+            DailyRecord.organization_id == organization_id,
+            DailyRecord.is_closure_day == False,
+            DailyRecord.data_source == "synthetic",
+        )
         .distinct()
         .all()
     }
     real_rows = (
         db.query(DailyRecord)
-        .filter(DailyRecord.is_closure_day == False, DailyRecord.data_source != "synthetic")
+        .filter(
+            DailyRecord.organization_id == organization_id,
+            DailyRecord.is_closure_day == False,
+            DailyRecord.data_source != "synthetic",
+        )
         .count()
     )
     has_sufficient = len(real_dates) >= MIN_REAL_HISTORY_DAYS

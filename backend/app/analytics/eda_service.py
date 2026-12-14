@@ -14,10 +14,11 @@ from backend.app.models.entities import DailyRecord, FoodItem
 settings = get_settings()
 
 
-def compute_eda_report(db: Session) -> Dict[str, Any]:
+def compute_eda_report(db: Session, organization_id: int = 1) -> Dict[str, Any]:
     rows = (
         db.query(DailyRecord, FoodItem)
         .join(FoodItem, DailyRecord.item_id == FoodItem.id)
+        .filter(DailyRecord.organization_id == organization_id, FoodItem.organization_id == organization_id)
         .order_by(DailyRecord.service_date.asc(), DailyRecord.item_id.asc())
         .all()
     )
@@ -208,12 +209,16 @@ def compute_eda_report(db: Session) -> Dict[str, Any]:
     }
 
 
-def generate_eda_figures(db: Session) -> List[str]:
+def generate_eda_figures(db: Session, organization_id: int = 1) -> List[str]:
     """Generate 3+ labelled Matplotlib/Seaborn visualizations for EDA & Final Report."""
     rows = (
         db.query(DailyRecord, FoodItem)
         .join(FoodItem, DailyRecord.item_id == FoodItem.id)
-        .filter(DailyRecord.is_closure_day == False)
+        .filter(
+            DailyRecord.is_closure_day == False,
+            DailyRecord.organization_id == organization_id,
+            FoodItem.organization_id == organization_id,
+        )
         .order_by(DailyRecord.service_date.asc())
         .all()
     )

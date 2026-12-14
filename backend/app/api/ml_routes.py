@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, joinedload
 from backend.app.core.config import get_settings
 from backend.app.core.logging_config import logger
 from backend.app.core.rate_limit import rate_limit_train, rate_limit_upload
-from backend.app.core.security import require_manager
+from backend.app.core.security import get_current_user, require_manager
 
 settings = get_settings()
 from backend.app.database.session import SessionLocal, get_db
@@ -29,14 +29,14 @@ from backend.app.schemas.schemas import (
 router = APIRouter(prefix="/ml", tags=["Machine Learning"])
 
 
-def _run_training_background(job_id: str, censoring_strategy: str) -> None:
+def _run_training_background(job_id: str, censoring_strategy: str, organization_id: int) -> None:
     db = SessionLocal()
     try:
         job = db.query(TrainingJob).filter(TrainingJob.id == job_id).first()
         if job:
             job.status = "running"
             db.commit()
-        mv = train_and_evaluate_models(db, censoring_strategy=censoring_strategy)
+        mv = train_and_evaluate_models(db, censoring_strategy=censoring_strategy, organization_id=organization_id)
         if job:
             job.status = "completed"
             job.model_version_id = mv.id
@@ -58,10 +58,10 @@ def _run_training_background(job_id: str, censoring_strategy: str) -> None:
 def train_model_endpoint(
     payload: TrainModelRequest,
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
     try:
-        mv = train_and_evaluate_models(db, censoring_strategy=payload.censoring_strategy)
+        mv = train_and_evaluate_models(db, censoring_strategy=payload.censoring_strategy, organization_id=manager.organization_id)
         return (
             db.query(ModelVersion)
             .options(joinedload(ModelVersion.metrics))
@@ -79,12 +79,13 @@ def train_model_async_endpoint(
     payload: TrainModelRequest,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
     """Launch model training as a background job and poll status via /ml/train/jobs/{job_id}."""
+    org_id = manager.organization_id
     in_flight = (
         db.query(TrainingJob)
-        .filter(TrainingJob.status.in_(["queued", "running"]))
+        .filter(TrainingJob.organization_id == org_id, TrainingJob.status.in_(["queued", "running"]))
         .first()
     )
     if in_flight:
@@ -93,16 +94,16 @@ def train_model_async_endpoint(
             detail=f"A model training job ({in_flight.id}) is already {in_flight.status}.",
         )
     job_id = uuid.uuid4().hex[:12]
-    job = TrainingJob(id=job_id, censoring_strategy=payload.censoring_strategy, status="queued")
+    job = TrainingJob(id=job_id, organization_id=org_id, censoring_strategy=payload.censoring_strategy, status="queued")
     db.add(job)
     db.commit()
-    background_tasks.add_task(_run_training_background, job_id, payload.censoring_strategy)
+    background_tasks.add_task(_run_training_background, job_id, payload.censoring_strategy, org_id)
     return {"job_id": job_id, "status": "queued", "censoring_strategy": payload.censoring_strategy}
 
 
 @router.get("/train/jobs/{job_id}")
-def get_training_job_status(job_id: str, db: Session = Depends(get_db)):
-    job = db.query(TrainingJob).filter(TrainingJob.id == job_id).first()
+def get_training_job_status(job_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    job = db.query(TrainingJob).filter(TrainingJob.id == job_id, TrainingJob.organization_id == current_user.organization_id).first()
     if not job:
         raise HTTPException(status_code=404, detail="Training job not found.")
     return {
@@ -117,21 +118,22 @@ def get_training_job_status(job_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/models/active", response_model=Optional[ModelVersionOut])
-def get_active_model(db: Session = Depends(get_db)):
+def get_active_model(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     return (
         db.query(ModelVersion)
         .options(joinedload(ModelVersion.metrics))
-        .filter(ModelVersion.is_active == True)
+        .filter(ModelVersion.organization_id == current_user.organization_id, ModelVersion.is_active == True)
         .order_by(ModelVersion.trained_at.desc())
         .first()
     )
 
 
 @router.get("/models/history", response_model=List[ModelVersionOut])
-def list_model_history(db: Session = Depends(get_db)):
+def list_model_history(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     return (
         db.query(ModelVersion)
         .options(joinedload(ModelVersion.metrics))
+        .filter(ModelVersion.organization_id == current_user.organization_id)
         .order_by(ModelVersion.trained_at.desc())
         .limit(20)
         .all()
@@ -142,19 +144,21 @@ def list_model_history(db: Session = Depends(get_db)):
 def generate_forecast_endpoint(
     payload: ForecastRequest,
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
+    org_id = manager.organization_id
     try:
         preds = generate_forecasts_for_date(
             db,
             target_date=payload.target_date,
             meal_slot=payload.meal_slot,
             item_ids=payload.item_ids,
+            organization_id=org_id,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    item_map = {it.id: it for it in db.query(FoodItem).all()}
+    item_map = {it.id: it for it in db.query(FoodItem).filter(FoodItem.organization_id == org_id).all()}
     return [
         PredictionOut(
             id=p.id,
@@ -182,8 +186,13 @@ def list_forecasts(
     target_date: Optional[date] = None,
     meal_slot: Optional[str] = None,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    q = db.query(Prediction, FoodItem).join(FoodItem, Prediction.item_id == FoodItem.id)
+    q = (
+        db.query(Prediction, FoodItem)
+        .join(FoodItem, Prediction.item_id == FoodItem.id)
+        .filter(Prediction.organization_id == current_user.organization_id)
+    )
     if target_date:
         q = q.filter(Prediction.target_date == target_date)
     if meal_slot:
@@ -215,7 +224,7 @@ def list_forecasts(
 async def mentor_holdout_score(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only .csv files are permitted.")
@@ -232,7 +241,7 @@ async def mentor_holdout_score(
         chunks.append(chunk)
     content = b"".join(chunks)
     try:
-        return score_mentor_holdout_csv(db, content)
+        return score_mentor_holdout_csv(db, content, organization_id=manager.organization_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid CSV format or missing required columns.")
 
@@ -244,5 +253,5 @@ def get_censoring_comparison():
 
 
 @router.get("/data-status")
-def get_ml_data_status(db: Session = Depends(get_db)):
-    return get_data_honesty_status(db)
+def get_ml_data_status(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return get_data_honesty_status(db, organization_id=current_user.organization_id)

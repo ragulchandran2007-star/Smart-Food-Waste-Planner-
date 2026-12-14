@@ -298,6 +298,7 @@ def create_staff_invite(
     db.query(StaffInvite).filter(StaffInvite.email == email, StaffInvite.used == False).update({StaffInvite.used: True})
     db.add(
         StaffInvite(
+            organization_id=manager.organization_id,
             email=email,
             role=payload.role,
             token_hash=_hash_invite(raw_token),
@@ -322,6 +323,7 @@ def register_with_password(payload: RegisterRequest, db: Session = Depends(get_d
         raise HTTPException(status_code=400, detail="An account with this email already exists.")
 
     assigned_role = "viewer"
+    assigned_org_id = 1
     if payload.invite_token:
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         invite = (
@@ -336,9 +338,11 @@ def register_with_password(payload: RegisterRequest, db: Session = Depends(get_d
         if not invite or invite.expires_at < now:
             raise HTTPException(status_code=400, detail="Invalid or expired staff invite token.")
         assigned_role = invite.role
+        assigned_org_id = invite.organization_id
         invite.used = True
 
     user = User(
+        organization_id=assigned_org_id,
         username=email,
         email=email,
         full_name=payload.full_name.strip(),
@@ -548,6 +552,7 @@ def get_me(user: User = Depends(get_current_user)):
         "email": user.email,
         "full_name": user.full_name,
         "role": user.role,
+        "organization_id": user.organization_id,
         "auth_provider": user.auth_provider,
         "email_verified": user.email_verified,
         "is_active": user.is_active,

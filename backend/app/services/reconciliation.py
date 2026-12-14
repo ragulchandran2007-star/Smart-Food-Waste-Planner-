@@ -48,8 +48,10 @@ def log_audit(
     entity_id: Optional[str],
     details: str,
     actor: str = "Canteen Manager",
+    organization_id: int = 1,
 ) -> None:
     entry = AuditLog(
+        organization_id=organization_id,
         action=action,
         entity_type=entity_type,
         entity_id=str(entity_id) if entity_id is not None else None,

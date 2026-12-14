@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
 from backend.app.core.rate_limit import rate_limit_upload
-from backend.app.core.security import require_manager
+from backend.app.core.security import get_current_user, require_manager
 from backend.app.database.session import get_db
 from backend.app.ml.feature_cache import invalidate_feature_cache
 from backend.app.models.entities import DailyRecord, DataImportJob, FoodItem, User
@@ -66,8 +66,13 @@ def list_daily_records(
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    q = db.query(DailyRecord, FoodItem).join(FoodItem, DailyRecord.item_id == FoodItem.id)
+    q = (
+        db.query(DailyRecord, FoodItem)
+        .join(FoodItem, DailyRecord.item_id == FoodItem.id)
+        .filter(DailyRecord.organization_id == current_user.organization_id)
+    )
     if start_date:
         q = q.filter(DailyRecord.service_date >= start_date)
     if end_date:
@@ -100,15 +105,17 @@ def list_daily_records(
 def create_daily_record(
     payload: DailyRecordCreate,
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
-    item = db.query(FoodItem).filter(FoodItem.id == payload.item_id).first()
+    org_id = manager.organization_id
+    item = db.query(FoodItem).filter(FoodItem.id == payload.item_id, FoodItem.organization_id == org_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Referenced food item not found.")
 
     dup = (
         db.query(DailyRecord)
         .filter(
+            DailyRecord.organization_id == org_id,
             DailyRecord.service_date == payload.service_date,
             DailyRecord.meal_slot == payload.meal_slot,
             DailyRecord.item_id == payload.item_id,
@@ -126,6 +133,7 @@ def create_daily_record(
     )
 
     rec = DailyRecord(
+        organization_id=org_id,
         **payload.model_dump(),
         reconciliation_status=status_str,
         reconciliation_diff=diff,
@@ -139,10 +147,12 @@ def create_daily_record(
         "DailyRecord",
         rec.id,
         f"{rec.service_date} {item.name}: prep={rec.units_prepared}, sold={rec.units_sold}, leftover={rec.leftover_units}, status={status_str}, censored={censored}.",
+        actor=manager.username,
+        organization_id=org_id,
     )
     db.commit()
     db.refresh(rec)
-    invalidate_feature_cache()
+    invalidate_feature_cache(org_id)
     return _to_out(rec, item)
 
 
@@ -151,12 +161,13 @@ def update_daily_record(
     record_id: int,
     payload: DailyRecordUpdate,
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
-    rec = db.query(DailyRecord).filter(DailyRecord.id == record_id).first()
+    org_id = manager.organization_id
+    rec = db.query(DailyRecord).filter(DailyRecord.id == record_id, DailyRecord.organization_id == org_id).first()
     if not rec:
         raise HTTPException(status_code=404, detail="Daily record not found.")
-    item = db.query(FoodItem).filter(FoodItem.id == rec.item_id).first()
+    item = db.query(FoodItem).filter(FoodItem.id == rec.item_id, FoodItem.organization_id == org_id).first()
 
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(rec, k, v)
@@ -167,10 +178,10 @@ def update_daily_record(
     rec.is_censored = detect_stock_out_censoring(
         rec.units_prepared, rec.units_sold, rec.leftover_units, rec.stock_out_flag, rec.is_closure_day
     )
-    log_audit(db, "UPDATE_DAILY_RECORD", "DailyRecord", rec.id, f"Updated record {rec.service_date} {item.name} (closure={rec.is_closure_day}).")
+    log_audit(db, "UPDATE_DAILY_RECORD", "DailyRecord", rec.id, f"Updated record {rec.service_date} {item.name} (closure={rec.is_closure_day}).", actor=manager.username, organization_id=org_id)
     db.commit()
     db.refresh(rec)
-    invalidate_feature_cache()
+    invalidate_feature_cache(org_id)
     return _to_out(rec, item)
 
 
@@ -178,7 +189,7 @@ def update_daily_record(
 async def preview_csv_import(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only .csv files are permitted.")
@@ -195,7 +206,7 @@ async def preview_csv_import(
         chunks.append(chunk)
     content = b"".join(chunks)
     try:
-        parsed = parse_and_validate_csv(db, content, file.filename)
+        parsed = parse_and_validate_csv(db, content, file.filename, organization_id=manager.organization_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     # Return preview without all_valid_parsed bulk duplication in response
@@ -206,7 +217,7 @@ async def preview_csv_import(
 async def commit_csv_import_endpoint(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only .csv files are permitted.")
@@ -223,9 +234,10 @@ async def commit_csv_import_endpoint(
         chunks.append(chunk)
     content = b"".join(chunks)
     try:
-        parsed = parse_and_validate_csv(db, content, file.filename)
-        job = commit_csv_import(db, parsed)
-        invalidate_feature_cache()
+        org_id = manager.organization_id
+        parsed = parse_and_validate_csv(db, content, file.filename, organization_id=org_id)
+        job = commit_csv_import(db, parsed, organization_id=org_id)
+        invalidate_feature_cache(org_id)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {
@@ -240,16 +252,23 @@ async def commit_csv_import_endpoint(
 
 
 @router.get("/import/jobs")
-def list_import_jobs(db: Session = Depends(get_db)):
-    jobs = db.query(DataImportJob).order_by(DataImportJob.created_at.desc()).limit(20).all()
+def list_import_jobs(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    jobs = (
+        db.query(DataImportJob)
+        .filter(DataImportJob.organization_id == current_user.organization_id)
+        .order_by(DataImportJob.created_at.desc())
+        .limit(20)
+        .all()
+    )
     return jobs
 
 
 @router.get("/export/csv")
-def export_daily_records_csv(db: Session = Depends(get_db)):
+def export_daily_records_csv(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     rows = (
         db.query(DailyRecord, FoodItem)
         .join(FoodItem, DailyRecord.item_id == FoodItem.id)
+        .filter(DailyRecord.organization_id == current_user.organization_id)
         .order_by(DailyRecord.service_date.asc(), DailyRecord.item_id.asc())
         .all()
     )

@@ -20,19 +20,27 @@ def run_three_policy_simulation(
     horizon_days: int = 30,
     item_id: Optional[int] = None,
     save_results: bool = True,
+    organization_id: int = 1,
 ) -> Dict[str, Any]:
     """
-    Phase 6 & AT-03: Compare Conservative, Balanced, and High-Demand preparation policies
+    Compare Conservative, Balanced, and High-Demand preparation policies
     over the last `horizon_days` of non-closure historical records.
-    Changing `shortage_penalty_per_unit` dynamically updates the Balanced Newsvendor
-    critical ratio and all expected lost-sales / total cost calculations.
     """
-    assumption = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
+    assumption = (
+        db.query(CostAssumption)
+        .filter(CostAssumption.organization_id == organization_id, CostAssumption.is_active == True)
+        .first()
+    )
     cons_level = assumption.conservative_service_level if assumption else 0.50
     bal_default = assumption.balanced_service_level if assumption else 0.72
     high_level = assumption.high_demand_service_level if assumption else 0.90
 
-    latest_rec = db.query(DailyRecord).order_by(DailyRecord.service_date.desc()).first()
+    latest_rec = (
+        db.query(DailyRecord)
+        .filter(DailyRecord.organization_id == organization_id)
+        .order_by(DailyRecord.service_date.desc())
+        .first()
+    )
     if not latest_rec:
         return {
             "horizon_days": horizon_days,
@@ -47,7 +55,11 @@ def run_three_policy_simulation(
     q = (
         db.query(DailyRecord, FoodItem)
         .join(FoodItem, DailyRecord.item_id == FoodItem.id)
-        .filter(DailyRecord.service_date >= cutoff, DailyRecord.is_closure_day == False)
+        .filter(
+            DailyRecord.organization_id == organization_id,
+            DailyRecord.service_date >= cutoff,
+            DailyRecord.is_closure_day == False,
+        )
     )
     if item_id:
         q = q.filter(DailyRecord.item_id == item_id)
@@ -205,6 +217,7 @@ def run_three_policy_simulation(
         if save_results:
             db.add(
                 SimulationResult(
+                    organization_id=organization_id,
                     run_label=f"Sim-{horizon_days}d-Penalty{int(shortage_penalty_per_unit)}",
                     policy_name=policy_name,
                     shortage_penalty_per_unit=shortage_penalty_per_unit,
@@ -239,11 +252,11 @@ def run_penalty_sensitivity_curve(
     waste_disposal_cost_per_unit: float = 3.0,
     eval_penalty_per_unit: float = 25.0,
     horizon_days: int = 30,
+    organization_id: int = 1,
 ) -> Dict[str, Any]:
     """
-    Phase 1.5 (AT-03, NFR-02): Evaluate Balanced policy quantities across candidate
-    shortage penalties [0..100] under the SAME fixed evaluation cost matrix
-    (`eval_penalty_per_unit`), plus per-item break-even penalties.
+    Evaluate Balanced policy quantities across candidate shortage penalties [0..100]
+    under the SAME fixed evaluation cost matrix (`eval_penalty_per_unit`).
     """
     penalties = [0, 10, 20, 25, 40, 60, 80, 100]
     curve = []
@@ -254,6 +267,7 @@ def run_penalty_sensitivity_curve(
             waste_disposal_cost_per_unit=waste_disposal_cost_per_unit,
             horizon_days=horizon_days,
             save_results=False,
+            organization_id=organization_id,
         )
         bal = next((x for x in sim["policies"] if x["policy_name"] == "Balanced"), None)
         if bal:
@@ -273,7 +287,12 @@ def run_penalty_sensitivity_curve(
                 }
             )
 
-    items = db.query(FoodItem).filter(FoodItem.is_active == True).order_by(FoodItem.id.asc()).all()
+    items = (
+        db.query(FoodItem)
+        .filter(FoodItem.organization_id == organization_id, FoodItem.is_active == True)
+        .order_by(FoodItem.id.asc())
+        .all()
+    )
     break_even = [
         {
             "item_code": it.item_code,

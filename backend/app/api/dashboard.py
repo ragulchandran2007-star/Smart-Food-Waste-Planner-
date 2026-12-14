@@ -3,6 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from backend.app.core.security import get_current_user
 from backend.app.database.session import get_db
 from backend.app.models.entities import (
     AuditLog,
@@ -11,6 +12,7 @@ from backend.app.models.entities import (
     Event,
     FoodItem,
     PreparationPlan,
+    User,
 )
 
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
@@ -22,11 +24,18 @@ def get_dashboard_summary(
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    active_items_count = db.query(FoodItem).filter(FoodItem.is_active == True).count()
-    total_items_count = db.query(FoodItem).count()
+    org_id = current_user.organization_id
+    active_items_count = db.query(FoodItem).filter(FoodItem.organization_id == org_id, FoodItem.is_active == True).count()
+    total_items_count = db.query(FoodItem).filter(FoodItem.organization_id == org_id).count()
 
-    latest_rec = db.query(DailyRecord).order_by(DailyRecord.service_date.desc()).first()
+    latest_rec = (
+        db.query(DailyRecord)
+        .filter(DailyRecord.organization_id == org_id)
+        .order_by(DailyRecord.service_date.desc())
+        .first()
+    )
     if not latest_rec:
         return {
             "has_data": False,
@@ -65,12 +74,20 @@ def get_dashboard_summary(
     rows = (
         db.query(DailyRecord, FoodItem)
         .join(FoodItem, DailyRecord.item_id == FoodItem.id)
-        .filter(DailyRecord.service_date >= ref_start, DailyRecord.service_date <= ref_end)
+        .filter(
+            DailyRecord.organization_id == org_id,
+            DailyRecord.service_date >= ref_start,
+            DailyRecord.service_date <= ref_end,
+        )
         .order_by(DailyRecord.service_date.asc())
         .all()
     )
 
-    assumption = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
+    assumption = (
+        db.query(CostAssumption)
+        .filter(CostAssumption.organization_id == org_id, CostAssumption.is_active == True)
+        .first()
+    )
     disposal_cost = assumption.waste_disposal_cost_per_unit if assumption else 3.0
     shortage_penalty = assumption.shortage_penalty_per_unit if assumption else 25.0
 
@@ -156,7 +173,7 @@ def get_dashboard_summary(
 
     upcoming_events = (
         db.query(Event)
-        .filter(Event.event_date >= ref_end, Event.status == "Planned")
+        .filter(Event.organization_id == org_id, Event.event_date >= ref_end, Event.status == "Planned")
         .order_by(Event.event_date.asc())
         .limit(5)
         .all()
@@ -165,6 +182,7 @@ def get_dashboard_summary(
     latest_plans = (
         db.query(PreparationPlan, FoodItem)
         .join(FoodItem, PreparationPlan.item_id == FoodItem.id)
+        .filter(PreparationPlan.organization_id == org_id)
         .order_by(PreparationPlan.plan_date.desc(), PreparationPlan.id.desc())
         .limit(8)
         .all()
@@ -172,6 +190,7 @@ def get_dashboard_summary(
 
     activities = (
         db.query(AuditLog)
+        .filter(AuditLog.organization_id == org_id)
         .order_by(AuditLog.created_at.desc(), AuditLog.id.desc())
         .limit(8)
         .all()

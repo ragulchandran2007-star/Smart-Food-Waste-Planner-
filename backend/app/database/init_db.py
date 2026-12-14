@@ -12,6 +12,7 @@ from backend.app.models.entities import (
     DailyRecord,
     Event,
     FoodItem,
+    Organization,
     User,
 )
 from backend.app.services.reconciliation import (
@@ -33,6 +34,10 @@ def init_database(seed_if_empty: bool = False) -> None:
 
     db = SessionLocal()
     try:
+        if db.query(Organization).count() == 0:
+            db.add(Organization(id=1, name="Default Campus Canteen", slug="default-canteen"))
+            db.commit()
+
         if settings.is_demo_enabled and settings.DEMO_MANAGER_USER and settings.DEMO_MANAGER_PASSWORD and db.query(User).count() == 0:
             db.add(
                 User(

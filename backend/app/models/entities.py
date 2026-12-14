@@ -20,10 +20,20 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+class Organization(Base):
+    __tablename__ = "organizations"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(160), nullable=False)
+    slug = Column(String(120), unique=True, index=True, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
 class User(Base):
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     username = Column(String(64), unique=True, index=True, nullable=False)
     email = Column(String(160), unique=True, index=True, nullable=True)
     full_name = Column(String(120), nullable=True)
@@ -51,6 +61,7 @@ class StaffInvite(Base):
     __tablename__ = "staff_invites"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     email = Column(String(160), index=True, nullable=False)
     role = Column(String(32), nullable=False, default="viewer")
     token_hash = Column(String(128), unique=True, index=True, nullable=False)
@@ -86,6 +97,7 @@ class TrainingJob(Base):
     __tablename__ = "training_jobs"
 
     id = Column(String(64), primary_key=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     censoring_strategy = Column(String(64), nullable=False)
     status = Column(String(32), nullable=False, default="queued")  # queued, running, completed, failed
     model_version_id = Column(Integer, ForeignKey("model_versions.id", ondelete="SET NULL"), nullable=True)
@@ -96,9 +108,13 @@ class TrainingJob(Base):
 
 class FoodItem(Base):
     __tablename__ = "food_items"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "item_code", name="uq_food_items_org_code"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
-    item_code = Column(String(32), unique=True, index=True, nullable=False)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
+    item_code = Column(String(32), index=True, nullable=False)
     name = Column(String(120), unique=True, nullable=False)
     category = Column(String(64), nullable=False)
     meal_slot = Column(String(32), nullable=False)
@@ -121,10 +137,11 @@ class FoodItem(Base):
 class DailyRecord(Base):
     __tablename__ = "daily_records"
     __table_args__ = (
-        UniqueConstraint("service_date", "meal_slot", "item_id", name="uq_daily_record_slot_item"),
+        UniqueConstraint("organization_id", "service_date", "meal_slot", "item_id", name="uq_daily_org_date_slot_item"),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     service_date = Column(Date, index=True, nullable=False)
     meal_slot = Column(String(32), index=True, nullable=False)
     item_id = Column(Integer, ForeignKey("food_items.id", ondelete="CASCADE"), index=True, nullable=False)
@@ -153,6 +170,7 @@ class Event(Base):
     __tablename__ = "events"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     title = Column(String(150), nullable=False)
     event_date = Column(Date, index=True, nullable=False)
     event_type = Column(String(32), nullable=False)  # Campus Event, Exam, Holiday, Closure, Special
@@ -169,6 +187,7 @@ class ModelVersion(Base):
     __tablename__ = "model_versions"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     version_tag = Column(String(64), unique=True, nullable=False)
     model_name = Column(String(64), nullable=False)
     is_active = Column(Boolean, nullable=False, default=False)
@@ -211,6 +230,7 @@ class Prediction(Base):
     __tablename__ = "predictions"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     model_version_id = Column(Integer, ForeignKey("model_versions.id", ondelete="CASCADE"), nullable=False)
     target_date = Column(Date, index=True, nullable=False)
     meal_slot = Column(String(32), nullable=False)
@@ -232,6 +252,7 @@ class PreparationPlan(Base):
     __tablename__ = "preparation_plans"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     plan_date = Column(Date, index=True, nullable=False)
     meal_slot = Column(String(32), nullable=False)
     item_id = Column(Integer, ForeignKey("food_items.id", ondelete="CASCADE"), index=True, nullable=False)
@@ -261,6 +282,7 @@ class ManagerOverride(Base):
     __tablename__ = "manager_overrides"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     preparation_plan_id = Column(Integer, ForeignKey("preparation_plans.id", ondelete="CASCADE"), nullable=False)
     item_id = Column(Integer, ForeignKey("food_items.id", ondelete="CASCADE"), nullable=False)
     plan_date = Column(Date, nullable=False)
@@ -277,6 +299,7 @@ class CostAssumption(Base):
     __tablename__ = "cost_assumptions"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     name = Column(String(64), unique=True, nullable=False)
     shortage_penalty_per_unit = Column(Float, nullable=False, default=25.0)
     waste_disposal_cost_per_unit = Column(Float, nullable=False, default=3.0)
@@ -292,6 +315,7 @@ class SimulationResult(Base):
     __tablename__ = "simulation_results"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     run_label = Column(String(120), nullable=False)
     policy_name = Column(String(32), nullable=False)
     shortage_penalty_per_unit = Column(Float, nullable=False)
@@ -312,6 +336,7 @@ class AuditLog(Base):
     __tablename__ = "audit_logs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     action = Column(String(64), nullable=False)
     entity_type = Column(String(64), nullable=False)
     entity_id = Column(String(64), nullable=True)
@@ -324,6 +349,7 @@ class DataImportJob(Base):
     __tablename__ = "data_import_jobs"
 
     id = Column(Integer, primary_key=True, autoincrement=True)
+    organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     filename = Column(String(255), nullable=False)
     total_rows = Column(Integer, nullable=False)
     inserted_rows = Column(Integer, nullable=False)

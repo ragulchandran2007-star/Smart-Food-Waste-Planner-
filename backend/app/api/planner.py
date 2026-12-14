@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from backend.app.core.security import require_manager
+from backend.app.core.security import get_current_user, require_manager
 from backend.app.database.session import get_db
 from backend.app.ml.decision_engine import (
     _fallback_empirical_residuals,
@@ -72,7 +72,8 @@ def generate_preparation_plan(
 ):
     if (payload.plan_date - date.today()).days > 14:
         raise HTTPException(status_code=400, detail="Plans and forecasts are limited to 14 days ahead.")
-    assumption = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
+    org_id = manager.organization_id
+    assumption = db.query(CostAssumption).filter(CostAssumption.organization_id == org_id, CostAssumption.is_active == True).first()
     if not assumption:
         raise HTTPException(status_code=500, detail="Active cost assumption profile not configured.")
 
@@ -80,14 +81,16 @@ def generate_preparation_plan(
         db,
         target_date=payload.plan_date,
         meal_slot=payload.meal_slot,
+        organization_id=org_id,
     )
-    _, bundle = get_active_bundle(db)
+    _, bundle = get_active_bundle(db, organization_id=org_id)
     item_residuals = bundle.get("item_residuals", {})
     global_residuals = bundle.get("global_residuals", [])
-    item_map = {it.id: it for it in db.query(FoodItem).all()}
+    item_map = {it.id: it for it in db.query(FoodItem).filter(FoodItem.organization_id == org_id).all()}
 
     # Preserve overridden plans and their override history; only replace non-overridden plans
     q_del = db.query(PreparationPlan).filter(
+        PreparationPlan.organization_id == org_id,
         PreparationPlan.plan_date == payload.plan_date,
         PreparationPlan.is_overridden == False,
     )
@@ -96,6 +99,7 @@ def generate_preparation_plan(
     q_del.delete(synchronize_session=False)
 
     q_overridden = db.query(PreparationPlan).filter(
+        PreparationPlan.organization_id == org_id,
         PreparationPlan.plan_date == payload.plan_date,
         PreparationPlan.is_overridden == True,
     )
@@ -121,6 +125,7 @@ def generate_preparation_plan(
             calibration_residuals=cal_res,
         )
         plan = PreparationPlan(
+            organization_id=org_id,
             plan_date=payload.plan_date,
             meal_slot=item.meal_slot,
             item_id=item.id,
@@ -151,6 +156,7 @@ def generate_preparation_plan(
         payload.plan_date.isoformat(),
         f"Generated {len(plans_out)} preparation recommendations for {payload.plan_date} ({payload.policy_name} policy, penalty=Rs.{payload.shortage_penalty_per_unit or assumption.shortage_penalty_per_unit}).",
         actor=manager.username,
+        organization_id=org_id,
     )
     db.commit()
     return plans_out
@@ -161,8 +167,13 @@ def list_preparation_plans(
     plan_date: Optional[date] = None,
     meal_slot: Optional[str] = None,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
-    q = db.query(PreparationPlan, FoodItem).join(FoodItem, PreparationPlan.item_id == FoodItem.id)
+    q = (
+        db.query(PreparationPlan, FoodItem)
+        .join(FoodItem, PreparationPlan.item_id == FoodItem.id)
+        .filter(PreparationPlan.organization_id == current_user.organization_id)
+    )
     if plan_date:
         q = q.filter(PreparationPlan.plan_date == plan_date)
     if meal_slot:
@@ -181,11 +192,12 @@ def override_preparation_plan(
     db: Session = Depends(get_db),
     manager: User = Depends(require_manager),
 ):
-    plan = db.query(PreparationPlan).filter(PreparationPlan.id == plan_id).first()
+    org_id = manager.organization_id
+    plan = db.query(PreparationPlan).filter(PreparationPlan.id == plan_id, PreparationPlan.organization_id == org_id).first()
     if not plan:
         raise HTTPException(status_code=404, detail="Preparation plan not found.")
-    item = db.query(FoodItem).filter(FoodItem.id == plan.item_id).first()
-    assumption = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
+    item = db.query(FoodItem).filter(FoodItem.id == plan.item_id, FoodItem.organization_id == org_id).first()
+    assumption = db.query(CostAssumption).filter(CostAssumption.organization_id == org_id, CostAssumption.is_active == True).first()
 
     if payload.final_qty < item.min_prep_qty or payload.final_qty > item.max_prep_capacity:
         raise HTTPException(
@@ -209,6 +221,7 @@ def override_preparation_plan(
 
     actor_name = manager.full_name or manager.username
     override_rec = ManagerOverride(
+        organization_id=org_id,
         preparation_plan_id=plan.id,
         item_id=item.id,
         plan_date=plan.plan_date,
@@ -219,7 +232,7 @@ def override_preparation_plan(
     )
     db.add(override_rec)
 
-    _, bundle = get_active_bundle(db)
+    _, bundle = get_active_bundle(db, organization_id=org_id)
     residuals = bundle.get("item_residuals", {}).get(item.item_code, bundle.get("global_residuals", []))
     if not residuals or len(residuals) < 5:
         residuals = _fallback_empirical_residuals(plan.predicted_demand, plan.lower_bound, plan.upper_bound)
@@ -248,6 +261,7 @@ def override_preparation_plan(
         plan.id,
         f"Overrode {item.name} on {plan.plan_date}: {plan.recommended_qty} -> {payload.final_qty}. Reason: {payload.reason}",
         actor=manager.username,
+        organization_id=org_id,
     )
     db.commit()
     db.refresh(plan)
@@ -256,10 +270,11 @@ def override_preparation_plan(
 
 
 @router.get("/overrides", response_model=List[ManagerOverrideOut])
-def list_manager_overrides(db: Session = Depends(get_db)):
+def list_manager_overrides(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
     rows = (
         db.query(ManagerOverride, FoodItem)
         .join(FoodItem, ManagerOverride.item_id == FoodItem.id)
+        .filter(ManagerOverride.organization_id == current_user.organization_id)
         .order_by(ManagerOverride.created_at.desc())
         .limit(100)
         .all()
@@ -282,8 +297,8 @@ def list_manager_overrides(db: Session = Depends(get_db)):
 
 
 @router.get("/assumptions", response_model=CostAssumptionOut)
-def get_cost_assumptions(db: Session = Depends(get_db)):
-    obj = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
+def get_cost_assumptions(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    obj = db.query(CostAssumption).filter(CostAssumption.organization_id == current_user.organization_id, CostAssumption.is_active == True).first()
     if not obj:
         raise HTTPException(status_code=404, detail="Cost assumptions not found.")
     return obj
@@ -293,14 +308,15 @@ def get_cost_assumptions(db: Session = Depends(get_db)):
 def update_cost_assumptions(
     payload: CostAssumptionUpdate,
     db: Session = Depends(get_db),
-    _manager: User = Depends(require_manager),
+    manager: User = Depends(require_manager),
 ):
-    obj = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
+    org_id = manager.organization_id
+    obj = db.query(CostAssumption).filter(CostAssumption.organization_id == org_id, CostAssumption.is_active == True).first()
     if not obj:
         raise HTTPException(status_code=404, detail="Cost assumptions not found.")
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(obj, k, v)
-    log_audit(db, "UPDATE_COST_ASSUMPTIONS", "CostAssumption", obj.id, f"Updated cost assumptions: penalty=Rs.{obj.shortage_penalty_per_unit}.")
+    log_audit(db, "UPDATE_COST_ASSUMPTIONS", "CostAssumption", obj.id, f"Updated cost assumptions: penalty=Rs.{obj.shortage_penalty_per_unit}.", actor=manager.username, organization_id=org_id)
     db.commit()
     db.refresh(obj)
     return obj

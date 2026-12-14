@@ -8,7 +8,7 @@ from backend.app.core.security import hash_password
 from backend.app.database.init_db import seed_items_and_records
 from backend.app.database.session import Base, get_db
 from backend.app.main import app
-from backend.app.models.entities import CostAssumption, User
+from backend.app.models.entities import CostAssumption, Organization, User
 
 
 @pytest.fixture(scope="module")
@@ -20,6 +20,9 @@ def client(tmp_path_factory):
 
     db = TestingSessionLocal()
     settings = get_settings()
+    org = Organization(id=1, name="Default Campus Canteen", slug="default-canteen")
+    db.add(org)
+    db.flush()
     db.add(
         User(
             username=settings.DEMO_MANAGER_USER,

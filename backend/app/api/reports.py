@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from backend.app.analytics.eda_service import compute_eda_report, generate_eda_figures
-from backend.app.core.security import require_manager
+from backend.app.core.security import get_current_user, require_manager
 from backend.app.database.session import get_db
 from backend.app.models.entities import (
     CostAssumption,
@@ -26,13 +26,19 @@ router = APIRouter(prefix="/reports", tags=["Analytics & Reports"])
 
 
 @router.get("/eda")
-def get_eda_and_data_quality(db: Session = Depends(get_db)):
-    return compute_eda_report(db)
+def get_eda_and_data_quality(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return compute_eda_report(db, organization_id=current_user.organization_id)
 
 
 @router.post("/eda/figures")
-def create_eda_figures(db: Session = Depends(get_db), _manager: User = Depends(require_manager)):
-    paths = generate_eda_figures(db)
+def create_eda_figures(
+    db: Session = Depends(get_db),
+    manager: User = Depends(require_manager),
+):
+    paths = generate_eda_figures(db, organization_id=manager.organization_id)
     return {"generated": len(paths), "files": paths}
 
 
@@ -48,9 +54,10 @@ def generate_report_data(
     meal_slot: Optional[str] = None,
     export_format: str = Query("json", pattern="^(json|csv|pdf)$"),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     title, subtitle, headers, rows = _build_report_table(
-        db, report_type, start_date, end_date, item_id, meal_slot
+        db, report_type, start_date, end_date, item_id, meal_slot, current_user.organization_id
     )
 
     if export_format == "csv":
@@ -90,13 +97,22 @@ def _build_report_table(
     end_date: Optional[date],
     item_id: Optional[int],
     meal_slot: Optional[str],
+    organization_id: int = 1,
 ):
-    assumption = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
+    assumption = (
+        db.query(CostAssumption)
+        .filter(CostAssumption.is_active == True, CostAssumption.organization_id == organization_id)
+        .first()
+    )
     disposal_cost = assumption.waste_disposal_cost_per_unit if assumption else 3.0
     shortage_penalty = assumption.shortage_penalty_per_unit if assumption else 25.0
 
     def filtered_records():
-        q = db.query(DailyRecord, FoodItem).join(FoodItem, DailyRecord.item_id == FoodItem.id)
+        q = (
+            db.query(DailyRecord, FoodItem)
+            .join(FoodItem, DailyRecord.item_id == FoodItem.id)
+            .filter(DailyRecord.organization_id == organization_id, FoodItem.organization_id == organization_id)
+        )
         if start_date:
             q = q.filter(DailyRecord.service_date >= start_date)
         if end_date:
@@ -160,7 +176,11 @@ def _build_report_table(
         return "Lost-Sales & Stock-Out Report", f"Assumes shortage penalty Rs.{shortage_penalty}/unit + margin.", headers, rows
 
     if report_type in ("forecast_accuracy", "model_comparison"):
-        mv = db.query(ModelVersion).filter(ModelVersion.is_active == True).first()
+        mv = (
+            db.query(ModelVersion)
+            .filter(ModelVersion.is_active == True, ModelVersion.organization_id == organization_id)
+            .first()
+        )
         if not mv:
             return "Model Comparison Report", "No trained model yet.", ["Status"], [["No model trained"]]
         metrics = db.query(ModelMetric).filter(ModelMetric.model_version_id == mv.id).all()
@@ -169,25 +189,44 @@ def _build_report_table(
         return "Forecast Accuracy & Model Comparison Report", f"Active Model: {mv.model_name} ({mv.version_tag})", headers, rows
 
     if report_type == "preparation_recommendations":
-        plans = db.query(PreparationPlan, FoodItem).join(FoodItem, PreparationPlan.item_id == FoodItem.id).order_by(PreparationPlan.plan_date.desc()).limit(100).all()
+        plans = (
+            db.query(PreparationPlan, FoodItem)
+            .join(FoodItem, PreparationPlan.item_id == FoodItem.id)
+            .filter(PreparationPlan.organization_id == organization_id, FoodItem.organization_id == organization_id)
+            .order_by(PreparationPlan.plan_date.desc())
+            .limit(100)
+            .all()
+        )
         headers = ["Date", "Item", "Policy", "Forecast", "Recommended", "Final Qty", "Overridden", "Exp. Total Cost (Rs.)"]
         rows = [[p.plan_date.isoformat(), it.name, p.policy_name, p.predicted_demand, p.recommended_qty, p.final_qty, "Yes" if p.is_overridden else "No", p.expected_total_cost] for p, it in plans]
         return "Preparation Recommendations Report", "System recommendations vs manager final quantities.", headers, rows
 
     if report_type == "manager_overrides":
-        ovs = db.query(ManagerOverride, FoodItem).join(FoodItem, ManagerOverride.item_id == FoodItem.id).order_by(ManagerOverride.created_at.desc()).all()
+        ovs = (
+            db.query(ManagerOverride, FoodItem)
+            .join(FoodItem, ManagerOverride.item_id == FoodItem.id)
+            .filter(ManagerOverride.organization_id == organization_id, FoodItem.organization_id == organization_id)
+            .order_by(ManagerOverride.created_at.desc())
+            .all()
+        )
         headers = ["Plan Date", "Item", "Original Rec.", "Final Qty", "Reason", "Manager", "Timestamp"]
         rows = [[o.plan_date.isoformat(), it.name, o.original_recommended_qty, o.final_qty, o.reason, o.manager_name, o.created_at.isoformat()] for o, it in ovs]
         return "Manager Override History", "Full audit trail of human-in-the-loop overrides.", headers, rows
 
     if report_type == "cost_simulation":
-        sims = db.query(SimulationResult).order_by(SimulationResult.created_at.desc()).limit(30).all()
+        sims = (
+            db.query(SimulationResult)
+            .filter(SimulationResult.organization_id == organization_id)
+            .order_by(SimulationResult.created_at.desc())
+            .limit(30)
+            .all()
+        )
         headers = ["Run Label", "Policy", "Shortage Penalty", "Prepared", "Leftover", "Stock-Outs", "Waste Cost", "Lost-Sales Cost", "Total Cost"]
         rows = [[s.run_label, s.policy_name, s.shortage_penalty_per_unit, s.total_prepared, s.total_leftover, s.stock_out_events, s.estimated_waste_cost, s.estimated_lost_sales_cost, s.total_expected_cost] for s in sims]
         return "Cost Simulation Report", "Three-policy cost trade-off history.", headers, rows
 
     # data_quality
-    eda = compute_eda_report(db)
+    eda = compute_eda_report(db, organization_id=organization_id)
     headers = ["Metric", "Value"]
     rows = [
         ["Total Records", eda["total_records"]],

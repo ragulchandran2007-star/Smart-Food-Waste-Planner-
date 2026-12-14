@@ -47,6 +47,7 @@ def parse_and_validate_csv(
     content_bytes: bytes,
     filename: str,
     column_mapping: Optional[Dict[str, str]] = None,
+    organization_id: int = 1,
 ) -> Dict[str, Any]:
     text = content_bytes.decode("utf-8-sig", errors="replace")
     reader = csv.DictReader(io.StringIO(text))
@@ -57,11 +58,13 @@ def parse_and_validate_csv(
     mapping = column_mapping or {h: h for h in headers}
 
     # Invert mapping or apply mapping: mapping maps target_field -> csv_column_name
-    items_by_code = {it.item_code: it for it in db.query(FoodItem).all()}
+    items_by_code = {it.item_code: it for it in db.query(FoodItem).filter(FoodItem.organization_id == organization_id).all()}
     items_by_id = {str(it.id): it for it in items_by_code.values()}
     existing_keys = {
         (r.service_date, r.meal_slot, r.item_id)
-        for r in db.query(DailyRecord.service_date, DailyRecord.meal_slot, DailyRecord.item_id).all()
+        for r in db.query(DailyRecord.service_date, DailyRecord.meal_slot, DailyRecord.item_id)
+        .filter(DailyRecord.organization_id == organization_id)
+        .all()
     }
 
     preview_rows = []
@@ -169,7 +172,7 @@ def parse_and_validate_csv(
     }
 
 
-def commit_csv_import(db: Session, parsed_result: Dict[str, Any]) -> DataImportJob:
+def commit_csv_import(db: Session, parsed_result: Dict[str, Any], organization_id: int = 1) -> DataImportJob:
     rows = parsed_result["all_valid_parsed"]
     inserted = 0
     skipped_dup = 0
@@ -189,6 +192,7 @@ def commit_csv_import(db: Session, parsed_result: Dict[str, Any]) -> DataImportJ
             )
 
         rec = DailyRecord(
+            organization_id=organization_id,
             service_date=date.fromisoformat(r["service_date"]),
             meal_slot=r["meal_slot"],
             item_id=r["item_db_id"],
@@ -212,6 +216,7 @@ def commit_csv_import(db: Session, parsed_result: Dict[str, Any]) -> DataImportJ
         inserted += 1
 
     job = DataImportJob(
+        organization_id=organization_id,
         filename=parsed_result["filename"],
         total_rows=parsed_result["total_rows"],
         inserted_rows=inserted,
