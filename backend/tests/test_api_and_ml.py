@@ -335,3 +335,66 @@ def test_auth_roles_error_schema_and_csv_sanitization(client: TestClient, manage
     assert sanitize_csv_cell("=CMD()") == "'=CMD()"
     assert sanitize_csv_cell("+1+1") == "'+1+1"
     assert sanitize_csv_cell("Masala Dosa") == "Masala Dosa"
+
+
+def test_all_endpoints_and_eda_coverage(client: TestClient, manager_headers: dict):
+    # EDA JSON + Figures
+    eda = client.get("/api/v1/reports/eda")
+    assert eda.status_code == 200
+    assert eda.json()["total_records"] > 0
+
+    figs = client.post("/api/v1/reports/eda/figures", headers=manager_headers)
+    assert figs.status_code == 200
+    assert figs.json()["generated"] == 3
+
+    # All 12 report types + CSV export
+    for rtype in [
+        "daily_sales", "weekly_sales", "monthly_sales", "item_demand",
+        "wastage", "lost_sales", "forecast_accuracy", "model_comparison",
+        "preparation_recommendations", "manager_overrides", "cost_simulation", "data_quality",
+    ]:
+        r = client.get(f"/api/v1/reports/generate?report_type={rtype}&export_format=json")
+        assert r.status_code == 200
+    csv_rep = client.get("/api/v1/reports/generate?report_type=wastage&export_format=csv")
+    assert csv_rep.status_code == 200
+
+    # Food items list/get & Daily records list/update/import-jobs
+    items = client.get("/api/v1/food-items?search=Biryani").json()
+    assert len(items) >= 1
+    one = client.get(f"/api/v1/food-items/{items[0]['id']}")
+    assert one.status_code == 200
+
+    recs = client.get("/api/v1/daily-records?page=1&page_size=10").json()
+    assert recs["total"] > 0
+    rec_id = recs["items"][0]["id"]
+    upd_rec = client.put(f"/api/v1/daily-records/{rec_id}", headers=manager_headers, json={"notes": "Verified audit"})
+    assert upd_rec.status_code == 200
+    assert client.get("/api/v1/daily-records/import/jobs").status_code == 200
+
+    # Bad CSV upload rejected
+    bad_csv = client.post("/api/v1/daily-records/import/preview", headers=manager_headers, files={"file": ("bad.txt", b"hello", "text/plain")})
+    assert bad_csv.status_code == 400
+
+    # Events create & update
+    ev = client.post(
+        "/api/v1/events",
+        headers=manager_headers,
+        json={"title": "Guest Lecture", "event_date": "2026-12-18", "event_type": "Special", "expected_impact_pct": 10.0, "affected_meal_slots": "Snacks"},
+    )
+    assert ev.status_code == 201
+    ev_id = ev.json()["id"]
+    assert client.put(f"/api/v1/events/{ev_id}", headers=manager_headers, json={"expected_impact_pct": 15.0}).status_code == 200
+
+    # ML endpoints: active, history, censoring-comparison, forecasts
+    assert client.get("/api/v1/ml/models/active").status_code == 200
+    assert len(client.get("/api/v1/ml/models/history").json()) >= 1
+    assert len(client.get("/api/v1/ml/censoring-comparison").json()) == 3
+    assert client.post("/api/v1/ml/forecast", headers=manager_headers, json={"target_date": "2026-12-10"}).status_code == 200
+    assert len(client.get("/api/v1/ml/forecasts?target_date=2026-12-10").json()) > 0
+
+    # Planner overrides, assumptions, simulator history & /ready
+    assert len(client.get("/api/v1/planner/overrides").json()) >= 1
+    assert client.get("/api/v1/planner/assumptions").status_code == 200
+    assert client.put("/api/v1/planner/assumptions", headers=manager_headers, json={"shortage_penalty_per_unit": 25.0}).status_code == 200
+    assert client.get("/api/v1/simulator/history").status_code == 200
+    assert client.get("/ready").status_code in (200, 503)
