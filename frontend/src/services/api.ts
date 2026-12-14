@@ -119,6 +119,7 @@ export const api = {
     request<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ username, password, remember_me }) }),
   refresh: () => request<LoginResponse>("/auth/refresh", { method: "POST" }),
   logoutServer: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
+  deleteAccount: () => request<{ status: string; message: string }>("/auth/me", { method: "DELETE" }),
   register: (body: { email: string; full_name: string; password: string; invite_token?: string }) =>
     request<{ status: string; email: string; role: string; message: string }>("/auth/register", {
       method: "POST",

@@ -593,6 +593,36 @@ def get_me(user: User = Depends(get_current_user)):
     }
 
 
+@router.delete("/me")
+def delete_my_account(
+    response: Response,
+    user: User = Depends(get_current_user),
+    creds: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    sc_refresh_token: Optional[str] = Cookie(default=None),
+    db: Session = Depends(get_db),
+):
+    """Permanently delete the authenticated user's account and revoke active tokens."""
+    if creds and creds.credentials:
+        revoke_raw_token(db, creds.credentials)
+    if sc_refresh_token:
+        revoke_raw_token(db, sc_refresh_token)
+
+    org_id = user.organization_id
+    db.delete(user)
+    db.flush()
+
+    if org_id and org_id != 1:
+        remaining = db.query(User).filter(User.organization_id == org_id).count()
+        if remaining == 0:
+            org = db.query(Organization).filter(Organization.id == org_id).first()
+            if org:
+                db.delete(org)
+
+    db.commit()
+    response.delete_cookie(key=REFRESH_COOKIE_NAME)
+    return {"status": "deleted", "message": "Your account has been permanently deleted."}
+
+
 @router.post("/demo-reset")
 def reset_demo_data(
     db: Session = Depends(get_db),
