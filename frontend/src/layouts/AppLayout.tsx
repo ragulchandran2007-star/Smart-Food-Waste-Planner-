@@ -27,19 +27,36 @@ import { useToast } from "../components/ToastContext";
 import { CommandPalette } from "../components/CommandPalette";
 import { LiveAmbientBackground } from "../components/LiveAmbientBackground";
 
-const NAV_ITEMS = [
-  { to: "/", label: "Today's Prep Sheet", icon: ChefHat },
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/simulator", label: "What-If Simulator", icon: Sliders },
-  { to: "/forecast", label: "Demand Forecast", icon: TrendingUp },
-  { to: "/model-performance", label: "Model Performance", icon: Cpu },
-  { to: "/inventory", label: "Data Quality & EDA", icon: DatabaseZap },
-  { to: "/daily-records", label: "Daily Records", icon: ClipboardList },
-  { to: "/events", label: "Event Calendar", icon: CalendarDays },
-  { to: "/food-items", label: "Food Items", icon: UtensilsCrossed },
-  { to: "/reports", label: "Analytics & Reports", icon: FileBarChart2 },
-  { to: "/settings", label: "Settings", icon: Settings },
+const NAV_SECTIONS = [
+  {
+    title: "DAILY WORKSPACE",
+    items: [
+      { to: "/", label: "Prep Sheet", icon: ChefHat },
+      { to: "/dashboard", label: "Overview", icon: LayoutDashboard },
+      { to: "/food-items", label: "Food Inventory", icon: UtensilsCrossed },
+      { to: "/daily-records", label: "Daily Sales Log", icon: ClipboardList },
+    ],
+  },
+  {
+    title: "PLANNING & INSIGHTS",
+    items: [
+      { to: "/forecast", label: "Meal Forecast", icon: TrendingUp },
+      { to: "/simulator", label: "Policy Simulator", icon: Sliders },
+      { to: "/events", label: "Events & Holidays", icon: CalendarDays },
+      { to: "/reports", label: "Waste Reports", icon: FileBarChart2 },
+    ],
+  },
+  {
+    title: "SETUP & HEALTH",
+    items: [
+      { to: "/inventory", label: "Data Health", icon: DatabaseZap },
+      { to: "/model-performance", label: "Forecast Accuracy", icon: Cpu },
+      { to: "/settings", label: "Settings", icon: Settings },
+    ],
+  },
 ];
+
+const NAV_ITEMS = NAV_SECTIONS.flatMap((s) => s.items);
 
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -109,37 +126,51 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === "/"}
-                onClick={() => setSidebarOpen(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all ${
-                    isActive
-                      ? "bg-white dark:bg-emerald-500/15 text-slate-900 dark:text-emerald-300 font-semibold shadow-xs border border-slate-200/80 dark:border-emerald-500/30"
-                      : "text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-800/60 border border-transparent"
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <Icon
-                      className={`h-4 w-4 shrink-0 ${
-                        isActive ? "text-[#16A34A] dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"
-                      }`}
-                    />
-                    <span>{item.label}</span>
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
+        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
+          {NAV_SECTIONS.map((section) => (
+            <div key={section.title} className="space-y-1">
+              <div className="px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-400 dark:text-slate-500 uppercase">
+                {section.title}
+              </div>
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === "/"}
+                    onClick={() => setSidebarOpen(false)}
+                    className={({ isActive }) =>
+                      `flex items-center gap-3 px-3 py-2 rounded-xl text-sm transition-all ${
+                        isActive
+                          ? "bg-white dark:bg-emerald-500/15 text-slate-900 dark:text-emerald-300 font-semibold shadow-xs border border-slate-200/80 dark:border-emerald-500/30"
+                          : "text-slate-600 dark:text-slate-400 font-medium hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/50 dark:hover:bg-slate-800/60 border border-transparent"
+                      }`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <Icon
+                          className={`h-4 w-4 shrink-0 ${
+                            isActive ? "text-[#16A34A] dark:text-emerald-400" : "text-slate-400 dark:text-slate-500"
+                          }`}
+                        />
+                        <span>{item.label}</span>
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </div>
+          ))}
         </nav>
+
+        <div className="mx-3 mb-2 p-3 rounded-xl bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/40">
+          <div className="text-xs font-bold text-slate-900 dark:text-white">Small actions. Less food waste.</div>
+          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5 leading-snug">
+            Plan smarter today for a sustainable campus kitchen.
+          </div>
+        </div>
 
         <div className="p-4 border-t border-slate-200/70 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
           <div className="font-semibold text-slate-700 dark:text-slate-200">Sample + Spot Data Mode</div>

@@ -174,16 +174,16 @@ export const TodayPrepSheetPage: React.FC = () => {
                   </div>
                 </div>
                 <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-emerald-200/70 dark:border-emerald-800/40">
-                  <div className="font-semibold text-[#0F172A] dark:text-white">2. Check AI Quantities</div>
+                  <div className="font-semibold text-[#0F172A] dark:text-white">2. Review Prep Quantities</div>
                   <div className="text-[#64748B] dark:text-slate-400 mt-0.5">
-                    Review each dish&apos;s safe range and tap <strong>Explain</strong> to see why in plain English.
+                    Check each dish&apos;s safe cooking range and tap <strong>Explain</strong> for plain-English reasons.
                   </div>
                 </div>
                 <div className="p-2.5 rounded-lg bg-white/80 dark:bg-slate-900/70 border border-emerald-200/70 dark:border-emerald-800/40 flex flex-col justify-between gap-2">
                   <div>
-                    <div className="font-semibold text-[#0F172A] dark:text-white">3. Simulate or Save</div>
+                    <div className="font-semibold text-[#0F172A] dark:text-white">3. Compare or Save</div>
                     <div className="text-[#64748B] dark:text-slate-400 mt-0.5">
-                      Test waste costs or sign in to save manager overrides.
+                      Compare waste vs. stock-outs or tap Accept to save your plan.
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
@@ -192,7 +192,7 @@ export const TodayPrepSheetPage: React.FC = () => {
                       onClick={() => navigate("/simulator")}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-semibold text-[#0F172A] dark:text-white hover:bg-slate-50"
                     >
-                      <Sliders className="h-3 w-3 text-[#16A34A]" /> What-If Simulator
+                      <Sliders className="h-3 w-3 text-[#16A34A]" /> Policy Simulator
                     </button>
                     {!isManager && (
                       <button
@@ -228,11 +228,8 @@ export const TodayPrepSheetPage: React.FC = () => {
               <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-white">
                 Today&apos;s Kitchen Prep Sheet
               </h2>
-              <Badge variant="emerald">Demo / Synthetic + Spot</Badge>
             </div>
-            <p className="text-xs text-[#64748B] mt-0.5">
-              One-tap review of cost-balanced prep quantities, 80% likely demand ranges, and shelf-life safety rules.
-            </p>
+            
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {!showGuide && (
@@ -293,9 +290,9 @@ export const TodayPrepSheetPage: React.FC = () => {
               onChange={(e) => setPolicyName(e.target.value)}
               className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
             >
-              <option value="Conservative">Conservative</option>
-              <option value="Balanced">Balanced (Cost-Optimal)</option>
-              <option value="High-Demand">High-Demand</option>
+              <option value="Conservative">Conservative (Less Waste)</option>
+              <option value="Balanced">Balanced (Best Overall Cost)</option>
+              <option value="High-Demand">High-Demand (Fewer Stock-Outs)</option>
             </select>
           </div>
           <div>
@@ -324,7 +321,6 @@ export const TodayPrepSheetPage: React.FC = () => {
               Est. Lost-Sales Cost: <strong className="text-sm text-[#D97706]">₹{totals.lostCost.toFixed(0)}</strong>
             </span>
           </div>
-          <AssumptionsBadge shortagePenalty={shortagePenalty} disposalCost={3} horizonDays={1} />
         </div>
       </Card>
 
@@ -334,8 +330,8 @@ export const TodayPrepSheetPage: React.FC = () => {
         <SkeletonRows rows={5} />
       ) : visiblePlans.length === 0 ? (
         <EmptyState
-          title={`No Prep Sheet Generated for ${planDate}`}
-          description="Click 'Generate Prep Sheet' above (signed in as Manager) to run the demand forecaster and prep optimizer for this service date."
+          title={`No Prep Sheet for ${planDate} yet`}
+          description="Add your menu items in Food Inventory and log daily sales, or click Generate Prep Sheet above to calculate recommended cooking quantities."
           actionLabel="Generate Prep Sheet"
           onAction={handleGenerate}
         />
