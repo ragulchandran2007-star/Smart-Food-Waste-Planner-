@@ -131,9 +131,14 @@ def _send_otp_email(to_email: str, code: str, purpose: str) -> bool:
         f"Your Smart Canteen Food Waste Planner verification code for {purpose} is: {code}\n"
         "This code expires in 10 minutes. Do not share it with anyone."
     )
+    smtp_password = (
+        settings.SMTP_PASSWORD.replace(" ", "")
+        if "gmail" in settings.SMTP_HOST.lower()
+        else settings.SMTP_PASSWORD
+    )
     with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=10) as server:
         server.starttls()
-        server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
+        server.login(settings.SMTP_USER, smtp_password)
         server.send_message(msg)
     return True
 
