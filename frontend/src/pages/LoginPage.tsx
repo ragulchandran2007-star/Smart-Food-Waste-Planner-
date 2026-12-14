@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Leaf, Lock, Mail } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Leaf, Lock, Mail } from "lucide-react";
 import loginHeroImg from "../assets/login-hero.jpg";
 import { api } from "../services/api";
 import { useAuth } from "../components/AuthContext";
@@ -302,19 +302,13 @@ export const LoginPage: React.FC = () => {
           aria-hidden="true"
         />
 
-        <div className="relative z-10 flex items-center justify-between">
+        <div className="relative z-10 flex items-center">
           <div className="flex items-center gap-2.5">
             <span className="text-xl font-extrabold tracking-tight">SC</span>
             <span className="h-5 w-5 rounded-xs bg-[#16A34A] inline-flex items-center justify-center">
               <Leaf className="h-3.5 w-3.5 text-white" />
             </span>
           </div>
-          <button
-            onClick={() => navigate("/")}
-            className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> Back to App
-          </button>
         </div>
 
         <div className="relative z-10 max-w-md pt-8 lg:pt-0">
@@ -410,17 +404,17 @@ export const LoginPage: React.FC = () => {
                       {showLoginPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (loginIdentifier.includes("@")) setOtpEmail(loginIdentifier);
-                        setSignInMethod("otp");
-                      }}
-                      className="text-xs text-blue-600 hover:underline font-medium"
-                    >
-                      Forgot password? Sign in with Email OTP
-                    </button>
+                  <div className="flex justify-end text-xs text-slate-600">
+                    <span>
+                      Don&apos;t have an account?{" "}
+                      <button
+                        type="button"
+                        onClick={() => setMode("register")}
+                        className="text-blue-600 hover:underline font-semibold"
+                      >
+                        Sign up
+                      </button>
+                    </span>
                   </div>
                   <button
                     type="submit"
@@ -590,12 +584,6 @@ export const LoginPage: React.FC = () => {
                 ) : null}
               </div>
 
-              <div className="text-center text-xs text-slate-600 pt-2">
-                Don&apos;t have an account?{" "}
-                <button type="button" onClick={() => setMode("register")} className="text-blue-600 hover:underline font-semibold">
-                  Sign up
-                </button>
-              </div>
               <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-400">
                 <a href="/privacy" className="hover:underline">Privacy (Draft)</a>
                 <span>·</span>
