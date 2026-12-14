@@ -4,7 +4,7 @@ import { api } from "../services/api";
 import type { ReportTableResponse } from "../types";
 import { useToast } from "../components/ToastContext";
 import { AssumptionsBadge } from "../components/AssumptionsBadge";
-import { Card } from "../components/ui";
+import { Card, PageIntro } from "../components/ui";
 
 const REPORT_TYPES = [
   { key: "wastage", label: "Food Wastage Report" },
@@ -51,6 +51,10 @@ export const ReportsPage: React.FC = () => {
 
   return (
     <div className="space-y-5 pb-16 lg:pb-0">
+      <PageIntro
+        title="Waste & Sales Reports"
+        description="View daily, weekly, or monthly sales and food waste summaries, and download CSV or PDF copies."
+      />
       <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <select

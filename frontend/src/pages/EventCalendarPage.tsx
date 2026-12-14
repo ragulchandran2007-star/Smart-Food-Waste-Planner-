@@ -4,7 +4,7 @@ import { api, getNextServiceDate } from "../services/api";
 import type { CanteenEvent } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
-import { Badge, Card } from "../components/ui";
+import { Badge, Card, PageIntro } from "../components/ui";
 
 export const EventCalendarPage: React.FC = () => {
   const [events, setEvents] = useState<CanteenEvent[]>([]);
@@ -62,6 +62,10 @@ export const EventCalendarPage: React.FC = () => {
 
   return (
     <div className="space-y-5 pb-16 lg:pb-0">
+      <PageIntro
+        title="Events & Holidays"
+        description="Add campus events, exam days, holidays, or closure days so your meal forecasts stay accurate."
+      />
       <Card className="p-4 flex items-center justify-between">
         <div>
           <h2 className="text-sm font-semibold">Campus Event, Exam & Closure Calendar</h2>

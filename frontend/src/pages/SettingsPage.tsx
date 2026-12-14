@@ -4,7 +4,7 @@ import { api } from "../services/api";
 import type { CostAssumption } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
-import { Card } from "../components/ui";
+import { Card, PageIntro } from "../components/ui";
 
 export const SettingsPage: React.FC = () => {
   const [form, setForm] = useState<CostAssumption | null>(null);
@@ -59,6 +59,10 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-2xl pb-16 lg:pb-0">
+      <PageIntro
+        title="Settings"
+        description="Set your waste disposal cost, shortage penalty, and invite staff members to your canteen workspace."
+      />
       <Card className="p-6">
         <h2 className="text-base font-semibold mb-1">Cost Assumptions &amp; Policy Parameters</h2>
         <p className="text-xs text-[#64748B] mb-5">

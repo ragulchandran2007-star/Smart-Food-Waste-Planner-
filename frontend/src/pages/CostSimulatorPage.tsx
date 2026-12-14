@@ -17,7 +17,7 @@ import type { PolicySimulation, SensitivityCurveResponse, SimulationResponse } f
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
 import { AssumptionsBadge } from "../components/AssumptionsBadge";
-import { Badge, Card, SkeletonRows } from "../components/ui";
+import { Badge, Card, PageIntro, SkeletonRows } from "../components/ui";
 
 export const CostSimulatorPage: React.FC = () => {
   const [shortagePenalty, setShortagePenalty] = useState(25);
@@ -72,6 +72,11 @@ export const CostSimulatorPage: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-16 lg:pb-0">
+      <PageIntro
+        title="Policy Simulator"
+        description="Move the sliders below to compare Conservative (less waste), Balanced (best overall cost), and High-Demand (fewer sell-outs)."
+        tip="Try changing Shortage Penalty"
+      />
       {/* Live What-If Controls */}
       <Card className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">

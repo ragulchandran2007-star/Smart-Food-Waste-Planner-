@@ -4,7 +4,7 @@ import { api, getNextServiceDate } from "../services/api";
 import type { CsvPreviewResponse, DailyRecord, FoodItem } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
-import { Badge, Card } from "../components/ui";
+import { Badge, Card, PageIntro } from "../components/ui";
 
 export const DailyRecordsPage: React.FC = () => {
   const [records, setRecords] = useState<DailyRecord[]>([]);
@@ -128,6 +128,10 @@ export const DailyRecordsPage: React.FC = () => {
 
   return (
     <div className="space-y-5 pb-16 lg:pb-0">
+      <PageIntro
+        title="Daily Sales Log"
+        description="Record how many plates were prepared, sold, and left over each day, or upload a CSV file."
+      />
       <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <label className="inline-flex items-center gap-2 cursor-pointer">

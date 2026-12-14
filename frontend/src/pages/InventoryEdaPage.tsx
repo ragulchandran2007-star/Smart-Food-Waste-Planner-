@@ -3,6 +3,7 @@ import { ShieldCheck, AlertCircle, BarChart3, CheckCircle } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from "recharts";
 import { api } from "../services/api";
 import { useToast } from "../components/ToastContext";
+import { PageIntro } from "../components/ui";
 
 export const InventoryEdaPage: React.FC = () => {
   const [eda, setEda] = useState<any>(null);
@@ -18,6 +19,10 @@ export const InventoryEdaPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <PageIntro
+        title="Data Health"
+        description="Check that your daily records balance (Prepared = Sold + Leftover) and see how many days sold out early."
+      />
       {/* Top Data Quality KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -26,7 +31,7 @@ export const InventoryEdaPage: React.FC = () => {
           <div className="text-xs text-[#64748B] mt-1">{eda.unique_days} days ({eda.date_range?.start} to {eda.date_range?.end})</div>
         </div>
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-          <div className="text-xs text-[#64748B]">Inventory Reconciliation</div>
+          <div className="text-xs text-[#64748B]">Record Balance Check</div>
           <div className="text-2xl font-bold text-[#16A34A] mt-1">{eda.reconciliation_summary.matched} Matched</div>
           <div className="text-xs text-[#DC2626] mt-1">{eda.reconciliation_summary.mismatch} Flagged Mismatches</div>
         </div>
@@ -46,7 +51,7 @@ export const InventoryEdaPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800">
           <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[#16A34A]" /> Data Provenance &amp; Source Audit
+            <ShieldCheck className="h-4 w-4 text-[#16A34A]" /> Data Source Summary
           </h3>
           <p className="text-xs text-[#64748B] mb-3">
             Synthetic demand records are explicitly separated from observed spot-count records and never presented as real canteen sales.

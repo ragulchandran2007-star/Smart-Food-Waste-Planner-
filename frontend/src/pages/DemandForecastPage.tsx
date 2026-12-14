@@ -16,7 +16,7 @@ import type { PredictionItem } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
 import { AssumptionsBadge } from "../components/AssumptionsBadge";
-import { Badge, Card, EmptyState, SkeletonRows } from "../components/ui";
+import { Badge, Card, EmptyState, PageIntro, SkeletonRows } from "../components/ui";
 
 export const DemandForecastPage: React.FC = () => {
   const [targetDate, setTargetDate] = useState<string>(() => getNextServiceDate());
@@ -29,7 +29,7 @@ export const DemandForecastPage: React.FC = () => {
 
   const runForecast = async () => {
     if (!isManager) {
-      addToast("Sign in as Demo Manager to generate new forecasts.", "warning");
+      addToast("Sign in as a Manager to generate new forecasts.", "warning");
       return;
     }
     setRunning(true);
@@ -62,6 +62,11 @@ export const DemandForecastPage: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-16 lg:pb-0">
+      <PageIntro
+        title="Meal Forecast"
+        description="See how many plates of each dish are expected to sell on your chosen date, along with the low-to-high range."
+        tip="Pick a date & click Generate Forecast"
+      />
       <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <div>

@@ -25,7 +25,7 @@ import {
 import { api } from "../services/api";
 import type { DashboardSummary } from "../types";
 import { AssumptionsBadge } from "../components/AssumptionsBadge";
-import { Badge, Card, EmptyState, ErrorState, SkeletonRows } from "../components/ui";
+import { Badge, Card, EmptyState, ErrorState, PageIntro, SkeletonRows } from "../components/ui";
 
 export const DashboardPage: React.FC = () => {
   const [rangeKey, setRangeKey] = useState("30d");
@@ -73,18 +73,23 @@ export const DashboardPage: React.FC = () => {
   const k = data.kpis;
   const kpiCards = [
     { label: "Total Food Items", value: k.total_food_items, sub: `${k.active_food_items ?? k.total_food_items} active`, icon: Utensils, accent: "text-[#0F172A] dark:text-white" },
-    { label: "Total Units Prepared", value: k.total_units_prepared.toLocaleString(), sub: "Reconciled ledger", icon: PackageCheck, accent: "text-[#059669]" },
-    { label: "Total Units Sold", value: k.total_units_sold.toLocaleString(), sub: "Synthetic + Spot", icon: ShoppingBag, accent: "text-[#16A34A]" },
-    { label: "Total Leftover Units", value: k.total_leftover_units.toLocaleString(), sub: "Unsold surplus", icon: Trash2, accent: "text-[#D97706]" },
-    { label: "Food Waste Cost", value: `₹${k.food_waste_cost.toLocaleString()}`, sub: "Prep + ₹3/unit disposal", icon: TrendingDown, accent: "text-[#DC2626]" },
-    { label: "Est. Lost-Sales Cost", value: `₹${k.estimated_lost_sales_cost.toLocaleString()}`, sub: `${k.stock_out_count} censored stock-outs`, icon: AlertTriangle, accent: "text-[#D97706]" },
+    { label: "Total Units Prepared", value: k.total_units_prepared.toLocaleString(), sub: "Checked daily totals", icon: PackageCheck, accent: "text-[#059669]" },
+    { label: "Total Units Sold", value: k.total_units_sold.toLocaleString(), sub: "All recorded sales", icon: ShoppingBag, accent: "text-[#16A34A]" },
+    { label: "Total Leftover Units", value: k.total_leftover_units.toLocaleString(), sub: "Unsold food", icon: Trash2, accent: "text-[#D97706]" },
+    { label: "Food Waste Cost", value: `₹${k.food_waste_cost.toLocaleString()}`, sub: "Cooking + ₹3/unit disposal", icon: TrendingDown, accent: "text-[#DC2626]" },
+    { label: "Est. Lost-Sales Cost", value: `₹${k.estimated_lost_sales_cost.toLocaleString()}`, sub: `${k.stock_out_count} early sell-outs`, icon: AlertTriangle, accent: "text-[#D97706]" },
   ];
 
   return (
     <div className="space-y-6 pb-16 lg:pb-0">
+      <PageIntro
+        title="Kitchen Overview"
+        description="See how many plates were cooked, sold, and left over, plus your waste and missed-sales costs."
+        tip="Pick a date range below"
+      />
       <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <Badge variant="amber">Synthetic (54d) + Observed Spot (2d)</Badge>
+          <Badge variant="amber">Sample (Synthetic) + Observed Data</Badge>
           <span className="text-xs text-[#64748B]">
             Window: <strong>{data.date_window?.start}</strong> to <strong>{data.date_window?.end}</strong>
           </span>

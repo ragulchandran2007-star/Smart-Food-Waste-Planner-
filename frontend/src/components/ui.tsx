@@ -124,3 +124,21 @@ export const ErrorState: React.FC<{
     )}
   </div>
 );
+
+export const PageIntro: React.FC<{
+  title: string;
+  description: string;
+  tip?: string;
+}> = ({ title, description, tip }) => (
+  <div className="sc-glass rounded-2xl px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h1 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-white">{title}</h1>
+      <p className="text-xs sm:text-sm text-[#64748B] dark:text-slate-300 mt-0.5">{description}</p>
+    </div>
+    {tip && (
+      <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800">
+        {tip}
+      </span>
+    )}
+  </div>
+);

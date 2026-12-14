@@ -3,6 +3,7 @@ import { Plus, Search, Edit2, Trash2, X } from "lucide-react";
 import { api } from "../services/api";
 import { FoodItem } from "../types";
 import { useToast } from "../components/ToastContext";
+import { PageIntro } from "../components/ui";
 
 const EMPTY_FORM = {
   item_code: "",
@@ -105,6 +106,10 @@ export const FoodItemsPage: React.FC = () => {
 
   return (
     <div className="space-y-5">
+      <PageIntro
+        title="Food Inventory"
+        description="Manage your menu dishes, selling prices, cooking costs, shelf life, and kitchen capacity."
+      />
       <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative">

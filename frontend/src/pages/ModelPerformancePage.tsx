@@ -4,7 +4,7 @@ import { api } from "../services/api";
 import type { CensoringComparisonRow, DataHonestyStatus, MentorHoldoutResult, ModelVersion } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
-import { Badge, Card, SkeletonRows } from "../components/ui";
+import { Badge, Card, PageIntro, SkeletonRows } from "../components/ui";
 
 export const ModelPerformancePage: React.FC = () => {
   const [active, setActive] = useState<ModelVersion | null>(null);
@@ -102,13 +102,17 @@ export const ModelPerformancePage: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-16 lg:pb-0">
+      <PageIntro
+        title="Forecast Accuracy"
+        description="Compare how close our forecasts are to past sales, and retrain when you add new daily records."
+      />
       <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-[#16A34A]" /> Model Performance, Time-Split Backtesting &amp; Sell-Out Adjustment
+            <Cpu className="h-4 w-4 text-[#16A34A]" /> Active Forecast Model &amp; Accuracy Comparison
           </h2>
           <p className="text-xs text-[#64748B]">
-            Selected on Validation MAE · Refitted on Train+Val · Holdout scored strictly once
+            Chosen by lowest validation error · Checked against a simple Day-of-Week baseline
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
