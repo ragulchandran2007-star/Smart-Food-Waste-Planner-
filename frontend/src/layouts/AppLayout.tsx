@@ -99,7 +99,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
       {/* Pure Light Mode / Pure Dark Mode Frosted Sidebar (Linear / Vercel style) */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white/75 dark:bg-[#090E1A]/80 backdrop-blur-2xl border-r border-slate-200/80 dark:border-slate-800/80 text-slate-700 dark:text-slate-300 flex flex-col transition-transform duration-200 ${
+        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-white/95 dark:bg-[#0D1322]/95 backdrop-blur-xl border-r border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 flex flex-col transition-transform duration-200 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
@@ -162,7 +162,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0 relative z-10">
-        <header className="h-16 bg-white/70 dark:bg-[#090E1A]/75 backdrop-blur-2xl border-b border-slate-200/80 dark:border-slate-800/80 px-4 lg:px-6 flex items-center justify-between sticky top-0 z-20">
+        <header className="h-16 bg-white/90 dark:bg-[#0D1322]/90 backdrop-blur-xl border-b border-slate-200 dark:border-slate-800 px-4 lg:px-6 flex items-center justify-between sticky top-0 z-20">
           <div className="flex items-center gap-3">
             <button
               className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80"
