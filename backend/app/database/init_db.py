@@ -39,6 +39,10 @@ def _ensure_auth_schema() -> None:
                 conn.execute(text("ALTER TABLE users ADD COLUMN auth_provider VARCHAR(32) NOT NULL DEFAULT 'local'"))
             if "email_verified" not in cols:
                 conn.execute(text("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT 0"))
+            if "token_valid_after" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN token_valid_after DATETIME"))
+            if "otp_verified_at" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN otp_verified_at DATETIME"))
 
 
 def init_database(seed_if_empty: bool = True) -> None:
@@ -49,23 +53,26 @@ def init_database(seed_if_empty: bool = True) -> None:
 
     db = SessionLocal()
     try:
-        if db.query(User).count() == 0:
+        if settings.is_demo_enabled and settings.DEMO_MANAGER_USER and settings.DEMO_MANAGER_PASSWORD and db.query(User).count() == 0:
             db.add(
                 User(
                     username=settings.DEMO_MANAGER_USER,
                     password_hash=hash_password(settings.DEMO_MANAGER_PASSWORD),
                     role="manager",
+                    email_verified=True,
                     is_active=True,
                 )
             )
-            db.add(
-                User(
-                    username=settings.DEMO_VIEWER_USER,
-                    password_hash=hash_password(settings.DEMO_VIEWER_PASSWORD),
-                    role="viewer",
-                    is_active=True,
+            if settings.DEMO_VIEWER_USER and settings.DEMO_VIEWER_PASSWORD:
+                db.add(
+                    User(
+                        username=settings.DEMO_VIEWER_USER,
+                        password_hash=hash_password(settings.DEMO_VIEWER_PASSWORD),
+                        role="viewer",
+                        email_verified=True,
+                        is_active=True,
+                    )
                 )
-            )
             db.commit()
 
         if db.query(CostAssumption).count() == 0:

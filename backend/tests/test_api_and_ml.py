@@ -5,80 +5,18 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from backend.app.core.config import get_settings
-from backend.app.core.security import hash_password
-from backend.app.database.init_db import seed_items_and_records
-from backend.app.database.session import Base, get_db
-from backend.app.main import app
 from backend.app.ml.censoring import evaluate_censoring_strategies
 from backend.app.ml.decision_engine import compute_newsvendor_expectations
 from backend.app.ml.food_safety import apply_food_safety_constraints
-from backend.app.models.entities import CostAssumption, User
 from backend.app.services.csv_service import sanitize_csv_cell
 
 
-@pytest.fixture(scope="module")
-def client(tmp_path_factory):
-    db_path = tmp_path_factory.mktemp("db") / "test_canteen.db"
-    engine = create_engine(f"sqlite:///{db_path.as_posix()}", connect_args={"check_same_thread": False})
-    TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    Base.metadata.create_all(bind=engine)
-
-    db = TestingSessionLocal()
-    settings = get_settings()
-    db.add(User(username=settings.DEMO_MANAGER_USER, password_hash=hash_password(settings.DEMO_MANAGER_PASSWORD), role="manager", is_active=True))
-    db.add(User(username=settings.DEMO_VIEWER_USER, password_hash=hash_password(settings.DEMO_VIEWER_PASSWORD), role="viewer", is_active=True))
-    db.add(
-        CostAssumption(
-            name="Test Policy",
-            shortage_penalty_per_unit=25.0,
-            waste_disposal_cost_per_unit=3.0,
-            conservative_service_level=0.50,
-            balanced_service_level=0.72,
-            high_demand_service_level=0.90,
-            time_horizon_days=30,
-            is_active=True,
-        )
-    )
-    db.commit()
-    seed_items_and_records(db)
-    db.close()
-
-    def override_get_db():
-        s = TestingSessionLocal()
-        try:
-            yield s
-        finally:
-            s.close()
-
-    app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
-
-
-@pytest.fixture(scope="module")
-def manager_headers(client: TestClient) -> dict:
-    settings = get_settings()
-    res = client.post("/api/v1/auth/login", json={"username": settings.DEMO_MANAGER_USER, "password": settings.DEMO_MANAGER_PASSWORD})
-    assert res.status_code == 200
-    return {"Authorization": f"Bearer {res.json()['access_token']}"}
-
-
-@pytest.fixture(scope="module")
-def viewer_headers(client: TestClient) -> dict:
-    settings = get_settings()
-    res = client.post("/api/v1/auth/login", json={"username": settings.DEMO_VIEWER_USER, "password": settings.DEMO_VIEWER_PASSWORD})
-    assert res.status_code == 200
-    return {"Authorization": f"Bearer {res.json()['access_token']}"}
-
-
-def test_health_and_dashboard(client: TestClient):
+def test_health_and_dashboard(client: TestClient, viewer_headers: dict):
     res = client.get("/health")
     assert res.status_code == 200
     assert res.json()["status"] == "healthy"
 
-    dash = client.get("/api/v1/dashboard/summary?range_key=30d")
+    dash = client.get("/api/v1/dashboard/summary?range_key=30d", headers=viewer_headers)
     assert dash.status_code == 200
     data = dash.json()
     assert data["has_data"] is True
@@ -170,7 +108,7 @@ def test_reconciliation_and_csv_import_export(client: TestClient, manager_header
     assert comm.status_code == 200
     assert comm.json()["inserted_rows"] == 1
 
-    exp = client.get("/api/v1/daily-records/export/csv")
+    exp = client.get("/api/v1/daily-records/export/csv", headers=manager_headers)
     assert exp.status_code == 200
     assert "service_date,meal_slot,item_id" in exp.text
 
@@ -220,7 +158,7 @@ def test_at02_event_cancellation_directional_and_selective(client: TestClient, m
     assert plan_before.status_code == 200
     before_map = {p["item_code"]: p for p in plan_before.json()}
 
-    events = client.get("/api/v1/events?status_filter=Planned").json()
+    events = client.get("/api/v1/events?status_filter=Planned", headers=manager_headers).json()
     fest = next(e for e in events if e["event_date"] == "2026-12-09")
     canc = client.post(f"/api/v1/events/{fest['id']}/cancel", headers=manager_headers)
     assert canc.status_code == 200
@@ -245,7 +183,7 @@ def test_at02_event_cancellation_directional_and_selective(client: TestClient, m
 
 
 def test_at03_shortage_penalty_monotonic_and_override(client: TestClient, manager_headers: dict):
-    sens = client.get("/api/v1/simulator/sensitivity?eval_penalty=25&horizon_days=30")
+    sens = client.get("/api/v1/simulator/sensitivity?eval_penalty=25&horizon_days=30", headers=manager_headers)
     assert sens.status_code == 200
     curve = sens.json()["curve"]
     preps = [pt["total_prepared"] for pt in curve]
@@ -255,7 +193,7 @@ def test_at03_shortage_penalty_monotonic_and_override(client: TestClient, manage
     assert len(sens.json()["break_even_penalties"]) == 8
 
     # Manager override persistence
-    plans = client.get("/api/v1/planner/plans?plan_date=2026-12-09").json()
+    plans = client.get("/api/v1/planner/plans?plan_date=2026-12-09", headers=manager_headers).json()
     target_plan = plans[0]
     ov = client.post(
         f"/api/v1/planner/plans/{target_plan['id']}/override",
@@ -310,7 +248,7 @@ def test_mentor_holdout_scoring_and_pdf_reports(client: TestClient, manager_head
     assert mh.json()["rows_scored"] == 2
     assert "mae" in mh.json()["metrics"]
 
-    pdf = client.get("/api/v1/reports/generate?report_type=wastage&export_format=pdf")
+    pdf = client.get("/api/v1/reports/generate?report_type=wastage&export_format=pdf", headers=manager_headers)
     assert pdf.status_code == 200
     assert pdf.headers["content-type"] == "application/pdf"
     assert pdf.content[:4] == b"%PDF"
@@ -339,7 +277,7 @@ def test_auth_roles_error_schema_and_csv_sanitization(client: TestClient, manage
 
 def test_all_endpoints_and_eda_coverage(client: TestClient, manager_headers: dict):
     # EDA JSON + Figures
-    eda = client.get("/api/v1/reports/eda")
+    eda = client.get("/api/v1/reports/eda", headers=manager_headers)
     assert eda.status_code == 200
     assert eda.json()["total_records"] > 0
 
@@ -353,23 +291,23 @@ def test_all_endpoints_and_eda_coverage(client: TestClient, manager_headers: dic
         "wastage", "lost_sales", "forecast_accuracy", "model_comparison",
         "preparation_recommendations", "manager_overrides", "cost_simulation", "data_quality",
     ]:
-        r = client.get(f"/api/v1/reports/generate?report_type={rtype}&export_format=json")
+        r = client.get(f"/api/v1/reports/generate?report_type={rtype}&export_format=json", headers=manager_headers)
         assert r.status_code == 200
-    csv_rep = client.get("/api/v1/reports/generate?report_type=wastage&export_format=csv")
+    csv_rep = client.get("/api/v1/reports/generate?report_type=wastage&export_format=csv", headers=manager_headers)
     assert csv_rep.status_code == 200
 
     # Food items list/get & Daily records list/update/import-jobs
-    items = client.get("/api/v1/food-items?search=Biryani").json()
+    items = client.get("/api/v1/food-items?search=Biryani", headers=manager_headers).json()
     assert len(items) >= 1
-    one = client.get(f"/api/v1/food-items/{items[0]['id']}")
+    one = client.get(f"/api/v1/food-items/{items[0]['id']}", headers=manager_headers)
     assert one.status_code == 200
 
-    recs = client.get("/api/v1/daily-records?page=1&page_size=10").json()
+    recs = client.get("/api/v1/daily-records?page=1&page_size=10", headers=manager_headers).json()
     assert recs["total"] > 0
     rec_id = recs["items"][0]["id"]
     upd_rec = client.put(f"/api/v1/daily-records/{rec_id}", headers=manager_headers, json={"notes": "Verified audit"})
     assert upd_rec.status_code == 200
-    assert client.get("/api/v1/daily-records/import/jobs").status_code == 200
+    assert client.get("/api/v1/daily-records/import/jobs", headers=manager_headers).status_code == 200
 
     # Bad CSV upload rejected
     bad_csv = client.post("/api/v1/daily-records/import/preview", headers=manager_headers, files={"file": ("bad.txt", b"hello", "text/plain")})
@@ -386,32 +324,29 @@ def test_all_endpoints_and_eda_coverage(client: TestClient, manager_headers: dic
     assert client.put(f"/api/v1/events/{ev_id}", headers=manager_headers, json={"expected_impact_pct": 15.0}).status_code == 200
 
     # ML endpoints: active, history, censoring-comparison, forecasts
-    assert client.get("/api/v1/ml/models/active").status_code == 200
-    assert len(client.get("/api/v1/ml/models/history").json()) >= 1
-    assert len(client.get("/api/v1/ml/censoring-comparison").json()) == 3
+    assert client.get("/api/v1/ml/models/active", headers=manager_headers).status_code == 200
+    assert len(client.get("/api/v1/ml/models/history", headers=manager_headers).json()) >= 1
+    assert len(client.get("/api/v1/ml/censoring-comparison", headers=manager_headers).json()) == 3
     assert client.post("/api/v1/ml/forecast", headers=manager_headers, json={"target_date": "2026-12-10"}).status_code == 200
-    assert len(client.get("/api/v1/ml/forecasts?target_date=2026-12-10").json()) > 0
+    assert len(client.get("/api/v1/ml/forecasts?target_date=2026-12-10", headers=manager_headers).json()) > 0
 
     # Planner overrides, assumptions, simulator history & /ready
-    assert len(client.get("/api/v1/planner/overrides").json()) >= 1
-    assert client.get("/api/v1/planner/assumptions").status_code == 200
+    assert len(client.get("/api/v1/planner/overrides", headers=manager_headers).json()) >= 1
+    assert client.get("/api/v1/planner/assumptions", headers=manager_headers).status_code == 200
     assert client.put("/api/v1/planner/assumptions", headers=manager_headers, json={"shortage_penalty_per_unit": 25.0}).status_code == 200
-    assert client.get("/api/v1/simulator/history").status_code == 200
+    assert client.get("/api/v1/simulator/history", headers=manager_headers).status_code == 200
     assert client.get("/ready").status_code in (200, 503)
 
 
 def test_register_email_otp_set_password_and_google_auth(client: TestClient, monkeypatch):
-    # 1. Register with email + create password
+    # 1. Register with email + password (no role field; requires OTP verification before login)
     reg = client.post(
         "/api/v1/auth/register",
-        json={"email": "chef.anita@campus.edu", "full_name": "Chef Anita", "password": "StrongPassword123", "role": "manager"},
+        json={"email": "chef.anita@campus.edu", "full_name": "Chef Anita", "password": "StrongPassword123"},
     )
     assert reg.status_code == 201
     assert reg.json()["email"] == "chef.anita@campus.edu"
-
-    # Login with email + password
-    login_res = client.post("/api/v1/auth/login", json={"username": "chef.anita@campus.edu", "password": "StrongPassword123"})
-    assert login_res.status_code == 200
+    assert reg.json()["role"] == "viewer"
 
     # 2. Request OTP (mock SMTP delivery and verify OTP is NEVER returned in API response)
     captured = {}
@@ -440,18 +375,21 @@ def test_register_email_otp_set_password_and_google_auth(client: TestClient, mon
     assert ok_otp.status_code == 200
     otp_headers = {"Authorization": f"Bearer {ok_otp.json()['access_token']}"}
 
-    # 3. Create password after OTP verification
+    # 3. Create password after fresh OTP verification
     set_pwd = client.post("/api/v1/auth/set-password", headers=otp_headers, json={"new_password": "NewOtpPassword99"})
     assert set_pwd.status_code == 200
     login_after_otp = client.post("/api/v1/auth/login", json={"username": "otp.user@campus.edu", "password": "NewOtpPassword99"})
     assert login_after_otp.status_code == 200
 
-    # 4. Google Email ID sign-in (local dev mode when GOOGLE_CLIENT_ID is unset)
+    # 4. Google Email ID sign-in (only in demo mode when GOOGLE_CLIENT_ID is unset)
     monkeypatch.setattr(auth_mod.settings, "GOOGLE_CLIENT_ID", "")
+    monkeypatch.setattr(auth_mod.settings, "DEMO_MODE", True)
+    monkeypatch.setattr(auth_mod.settings, "APP_ENV", "development")
     goog = client.post("/api/v1/auth/google", json={"demo_email": "canteen.lead@gmail.com", "demo_name": "Canteen Lead"})
     assert goog.status_code == 200
     assert goog.json()["auth_provider"] == "google"
     assert goog.json()["email"] == "canteen.lead@gmail.com"
+    assert goog.json()["role"] == "viewer"
     assert "sc_refresh_token" in goog.cookies
 
     # Public auth config endpoint exposes google_client_id safely

@@ -40,7 +40,8 @@ export const LoginPage: React.FC = () => {
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
   const [regConfirm, setRegConfirm] = useState("");
-  const [regRole, setRegRole] = useState<"manager" | "viewer">("manager");
+  const [regInviteToken, setRegInviteToken] = useState("");
+  const [demoMode, setDemoMode] = useState(false);
 
   // Google local fallback
   const [googlePromptOpen, setGooglePromptOpen] = useState(false);
@@ -48,7 +49,7 @@ export const LoginPage: React.FC = () => {
   const [googleName, setGoogleName] = useState("");
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
 
-  const { login, register, verifyOtp, googleSignIn } = useAuth();
+  const { register, verifyOtp, googleSignIn } = useAuth();
   const { addToast } = useToast();
   const navigate = useNavigate();
 
@@ -58,16 +59,16 @@ export const LoginPage: React.FC = () => {
   const [gsiReady, setGsiReady] = useState(false);
 
   useEffect(() => {
-    if (googleClientId) return;
     fetch("/api/v1/auth/config")
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
-        if (data?.google_client_id) {
+        if (data?.google_client_id && !googleClientId) {
           setGoogleClientId(data.google_client_id);
         }
+        setDemoMode(Boolean(data?.demo_mode));
       })
       .catch(() => {});
-  }, [googleClientId]);
+  }, []);
 
   useEffect(() => {
     setFormError(null);
@@ -227,9 +228,10 @@ export const LoginPage: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      await register(regEmail, regName, regPassword, regRole);
-      addToast(`Account created for ${regEmail}`);
-      navigate("/");
+      await register(regEmail, regName, regPassword, regInviteToken.trim() || undefined);
+      addToast(`Account created for ${regEmail}. Please verify your email via OTP.`);
+      setOtpEmail(regEmail);
+      setMode("email");
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Registration failed";
       setFormError(msg);
@@ -293,7 +295,7 @@ export const LoginPage: React.FC = () => {
           <div className="text-lg text-slate-300 font-medium">Welcome to</div>
           <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight mt-1">Smart Food Waste Planner</h1>
           <p className="text-sm text-slate-400 mt-3 leading-relaxed">
-            ML-05 Demand Forecasting &amp; Newsvendor Decision Analytics for zero-waste campus kitchens.
+            Newsvendor Decision Analytics for zero-waste campus kitchens.
           </p>
         </div>
       </div>
@@ -431,81 +433,56 @@ export const LoginPage: React.FC = () => {
                       </div>
                     )}
                   </div>
-                ) : !googlePromptOpen ? (
-                  <button
-                    type="button"
-                    onClick={() => setGooglePromptOpen(true)}
-                    className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-800 transition-colors"
-                  >
-                    <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
-                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
-                      <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
-                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
-                    </svg>
-                    Continue with Google
-                  </button>
-                ) : (
-                  <form onSubmit={handleDemoGoogle} className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5 text-xs">
-                    <div className="font-semibold text-slate-800">Continue with Google Email (Local Dev Mode)</div>
-                    <input
-                      type="email"
-                      required
-                      value={googleEmail}
-                      onChange={(e) => setGoogleEmail(e.target.value)}
-                      placeholder="your.name@gmail.com"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900"
-                    />
-                    <input
-                      type="text"
-                      value={googleName}
-                      onChange={(e) => setGoogleName(e.target.value)}
-                      placeholder="Full Name (optional)"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900"
-                    />
-                    <div className="flex gap-2">
-                      <button type="button" onClick={() => setGooglePromptOpen(false)} className="px-3 py-2 rounded-lg border border-slate-300 bg-white">
-                        Cancel
-                      </button>
-                      <button type="submit" disabled={submitting} className="flex-1 py-2 rounded-lg bg-[#16A34A] text-white font-semibold">
-                        {submitting ? "Signing in..." : "Sign in with Google Email"}
-                      </button>
-                    </div>
-                  </form>
-                )}
+                ) : demoMode ? (
+                  !googlePromptOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => setGooglePromptOpen(true)}
+                      className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-800 transition-colors"
+                    >
+                      <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+                      </svg>
+                      Continue with Google
+                    </button>
+                  ) : (
+                    <form onSubmit={handleDemoGoogle} className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5 text-xs">
+                      <div className="font-semibold text-slate-800">Continue with Google Email (Demo Mode)</div>
+                      <input
+                        type="email"
+                        required
+                        value={googleEmail}
+                        onChange={(e) => setGoogleEmail(e.target.value)}
+                        placeholder="your.name@gmail.com"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900"
+                      />
+                      <input
+                        type="text"
+                        value={googleName}
+                        onChange={(e) => setGoogleName(e.target.value)}
+                        placeholder="Full Name (optional)"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-900"
+                      />
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => setGooglePromptOpen(false)} className="px-3 py-2 rounded-lg border border-slate-300 bg-white">
+                          Cancel
+                        </button>
+                        <button type="submit" disabled={submitting} className="flex-1 py-2 rounded-lg bg-[#16A34A] text-white font-semibold">
+                          {submitting ? "Signing in..." : "Sign in with Google Email"}
+                        </button>
+                      </div>
+                    </form>
+                  )
+                ) : null}
               </div>
 
               <div className="text-center text-xs text-slate-600 pt-2">
                 Don&apos;t have an account?{" "}
                 <button type="button" onClick={() => setMode("register")} className="text-blue-600 hover:underline font-semibold">
                   Sign up
-                </button>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-center gap-3 text-[11px] text-slate-500">
-                <span>Quick Demo:</span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await login("manager", "canteen-manager-demo");
-                    addToast("Signed in as Demo Manager");
-                    navigate("/");
-                  }}
-                  className="font-semibold text-[#16A34A] hover:underline"
-                >
-                  Manager
-                </button>
-                <span>·</span>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await login("viewer", "canteen-viewer-demo");
-                    addToast("Signed in as Demo Viewer");
-                    navigate("/");
-                  }}
-                  className="font-semibold text-slate-700 hover:underline"
-                >
-                  Viewer
                 </button>
               </div>
             </>
@@ -559,14 +536,13 @@ export const LoginPage: React.FC = () => {
                   placeholder="Confirm Password"
                   className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm"
                 />
-                <select
-                  value={regRole}
-                  onChange={(e) => setRegRole(e.target.value as "manager" | "viewer")}
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm"
-                >
-                  <option value="manager">Manager Role (Full Access)</option>
-                  <option value="viewer">Viewer Role (Read-Only)</option>
-                </select>
+                <input
+                  type="text"
+                  value={regInviteToken}
+                  onChange={(e) => setRegInviteToken(e.target.value)}
+                  placeholder="Staff Invite Token (optional)"
+                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm"
+                />
                 <button type="submit" disabled={submitting} className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold">
                   {submitting ? "Creating account..." : "Create Account"}
                 </button>

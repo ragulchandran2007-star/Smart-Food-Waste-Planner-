@@ -4,9 +4,12 @@ from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session, joinedload
 
+from backend.app.core.config import get_settings
 from backend.app.core.logging_config import logger
 from backend.app.core.rate_limit import rate_limit_train, rate_limit_upload
 from backend.app.core.security import require_manager
+
+settings = get_settings()
 from backend.app.database.session import SessionLocal, get_db
 from backend.app.ml.censoring import evaluate_censoring_strategies
 from backend.app.ml.forecaster import (
@@ -38,12 +41,12 @@ def _run_training_background(job_id: str, censoring_strategy: str) -> None:
             job.model_version_id = mv.id
             job.finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.commit()
-    except Exception as exc:
+    except Exception:
         logger.exception("Background training job %s failed", job_id)
         job = db.query(TrainingJob).filter(TrainingJob.id == job_id).first()
         if job:
             job.status = "failed"
-            job.error_message = str(exc)
+            job.error_message = "Model training failed. Check server logs for details."
             job.finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
             db.commit()
     finally:
@@ -205,11 +208,22 @@ async def mentor_holdout_score(
 ):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only .csv files are permitted.")
-    content = await file.read()
+    max_bytes = settings.MAX_UPLOAD_MB * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(status_code=413, detail=f"File exceeds {settings.MAX_UPLOAD_MB} MB limit.")
+        chunks.append(chunk)
+    content = b"".join(chunks)
     try:
         return score_mentor_holdout_csv(db, content)
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid CSV format or missing required columns.")
 
 
 @router.get("/censoring-comparison")

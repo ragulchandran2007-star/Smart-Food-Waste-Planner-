@@ -1,12 +1,12 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { api, getAuthToken, setAuthToken } from "../services/api";
+import { api, setAuthToken } from "../services/api";
 import type { AuthUser, LoginResponse } from "../types";
 
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
   login: (username: string, password: string) => Promise<void>;
-  register: (email: string, fullName: string, password: string, role: "manager" | "viewer") => Promise<void>;
+  register: (email: string, fullName: string, password: string, inviteToken?: string) => Promise<void>;
   verifyOtp: (email: string, otp: string) => Promise<void>;
   googleSignIn: (payload: { id_token?: string; demo_email?: string; demo_name?: string }) => Promise<void>;
   logout: () => void;
@@ -42,26 +42,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-    const token = getAuthToken();
-    if (!token) {
-      api
-        .refresh()
-        .then(applySession)
-        .catch(() => setUser(null))
-        .finally(() => setLoading(false));
-      return;
-    }
     api
-      .getMe()
-      .then(setUser)
+      .refresh()
+      .then(applySession)
       .catch(() => {
-        api
-          .refresh()
-          .then(applySession)
-          .catch(() => {
-            setAuthToken(null);
-            setUser(null);
-          });
+        setAuthToken(null);
+        setUser(null);
       })
       .finally(() => setLoading(false));
   }, []);
@@ -70,8 +56,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     applySession(await api.login(username, password));
   };
 
-  const register = async (email: string, fullName: string, password: string, role: "manager" | "viewer") => {
-    applySession(await api.register({ email, full_name: fullName, password, role }));
+  const register = async (email: string, fullName: string, password: string, inviteToken?: string) => {
+    await api.register({
+      email,
+      full_name: fullName,
+      password,
+      ...(inviteToken ? { invite_token: inviteToken } : {}),
+    });
   };
 
   const verifyOtp = async (email: string, otp: string) => {
@@ -83,9 +74,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    api.logoutServer().catch(() => {});
     setAuthToken(null);
     setUser(null);
-    api.logoutServer().catch(() => {});
   };
 
   return (

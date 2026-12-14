@@ -23,18 +23,14 @@ import type {
 } from "../types";
 
 const API_BASE = "/api/v1";
-const TOKEN_KEY = "canteen_jwt_token";
+let inMemoryAccessToken: string | null = null;
 
 export function getAuthToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+  return inMemoryAccessToken;
 }
 
 export function setAuthToken(token: string | null): void {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
-  } else {
-    localStorage.removeItem(TOKEN_KEY);
-  }
+  inMemoryAccessToken = token;
 }
 
 export function getNextServiceDate(): string {
@@ -86,16 +82,24 @@ export const api = {
     request<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ username, password, remember_me }) }),
   refresh: () => request<LoginResponse>("/auth/refresh", { method: "POST" }),
   logoutServer: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
-  register: (body: { email: string; full_name: string; password: string; role: "manager" | "viewer" }) =>
-    request<LoginResponse>("/auth/register", { method: "POST", body: JSON.stringify(body) }),
+  register: (body: { email: string; full_name: string; password: string; invite_token?: string }) =>
+    request<{ status: string; email: string; role: string; message: string }>("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  createInvite: (email: string, role: "manager" | "viewer") =>
+    request<{ status: string; email: string; role: string; invite_token: string; expires_in_hours: number }>(
+      "/auth/invites",
+      { method: "POST", body: JSON.stringify({ email, role }) }
+    ),
   requestOtp: (email: string, purpose: "login" | "register" | "reset_password" = "login") =>
     request<OtpRequestResponse>("/auth/otp/request", { method: "POST", body: JSON.stringify({ email, purpose }) }),
   verifyOtp: (email: string, otp: string) =>
     request<LoginResponse>("/auth/otp/verify", { method: "POST", body: JSON.stringify({ email, otp }) }),
-  setPassword: (new_password: string) =>
-    request<{ status: string; message: string }>("/auth/set-password", {
+  setPassword: (new_password: string, current_password?: string) =>
+    request<LoginResponse>("/auth/set-password", {
       method: "POST",
-      body: JSON.stringify({ new_password }),
+      body: JSON.stringify({ new_password, ...(current_password ? { current_password } : {}) }),
     }),
   googleSignIn: (body: { id_token?: string; demo_email?: string; demo_name?: string }) =>
     request<LoginResponse>("/auth/google", { method: "POST", body: JSON.stringify(body) }),

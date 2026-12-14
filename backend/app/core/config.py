@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     APP_NAME: str = "Smart Canteen Food Waste Planner"
     APP_ENV: str = "development"
     DEBUG: bool = False
+    DEMO_MODE: bool = False
     API_V1_PREFIX: str = "/api/v1"
     DATABASE_URL: str = f"sqlite:///{(ROOT_DIR / 'smart_canteen.db').as_posix()}"
     JWT_SECRET_KEY: str = "dev-local-jwt-secret-key-smart-canteen-ml05"
@@ -43,6 +44,27 @@ class Settings(BaseSettings):
     @property
     def cors_origins_list(self) -> List[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def is_demo_enabled(self) -> bool:
+        return bool(self.DEMO_MODE and self.APP_ENV.strip().lower() != "production")
+
+
+_WEAK_JWT_SECRETS = {
+    "",
+    "dev-local-jwt-secret-key-smart-canteen-ml05",
+    "change-this-to-a-long-random-secret-in-production",
+    "change-me-in-production-to-a-long-random-string",
+}
+
+
+def validate_production_settings(cfg: Settings) -> None:
+    if cfg.APP_ENV.strip().lower() == "production":
+        secret = (cfg.JWT_SECRET_KEY or "").strip()
+        if secret in _WEAK_JWT_SECRETS or len(secret) < 32:
+            raise RuntimeError(
+                "Refusing to start in production without a strong JWT_SECRET_KEY (at least 32 random characters)."
+            )
 
 
 @lru_cache()

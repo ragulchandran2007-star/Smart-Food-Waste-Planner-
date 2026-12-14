@@ -32,6 +32,31 @@ class User(Base):
     auth_provider = Column(String(32), nullable=False, default="local")  # local, google, otp
     email_verified = Column(Boolean, nullable=False, default=False)
     is_active = Column(Boolean, nullable=False, default=True)
+    token_valid_after = Column(DateTime, nullable=True)
+    otp_verified_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class RevokedToken(Base):
+    __tablename__ = "revoked_tokens"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    jti = Column(String(128), unique=True, index=True, nullable=False)
+    token_type = Column(String(16), nullable=False, default="access")
+    expires_at = Column(DateTime, nullable=False)
+    revoked_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class StaffInvite(Base):
+    __tablename__ = "staff_invites"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    email = Column(String(160), index=True, nullable=False)
+    role = Column(String(32), nullable=False, default="viewer")
+    token_hash = Column(String(128), unique=True, index=True, nullable=False)
+    invited_by = Column(String(160), nullable=False)
+    used = Column(Boolean, nullable=False, default=False)
+    expires_at = Column(DateTime, nullable=False)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
 

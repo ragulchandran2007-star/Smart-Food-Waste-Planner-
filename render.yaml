@@ -11,14 +11,6 @@ services:
         value: "false"
       - key: JWT_SECRET_KEY
         generateValue: true
-      - key: DEMO_MANAGER_USER
-        value: manager
-      - key: DEMO_MANAGER_PASSWORD
-        value: canteen-manager-demo
-      - key: DEMO_VIEWER_USER
-        value: viewer
-      - key: DEMO_VIEWER_PASSWORD
-        value: canteen-viewer-demo
       - key: EMAILJS_SERVICE_ID
         sync: false
       - key: EMAILJS_TEMPLATE_ID

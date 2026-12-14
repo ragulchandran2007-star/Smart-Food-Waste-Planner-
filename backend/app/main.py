@@ -2,7 +2,7 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,8 +19,9 @@ from backend.app.api import (
     reports,
     simulator,
 )
-from backend.app.core.config import get_settings
+from backend.app.core.config import get_settings, validate_production_settings
 from backend.app.core.logging_config import logger, request_id_ctx
+from backend.app.core.security import get_current_user
 from backend.app.database.init_db import init_database
 from backend.app.database.session import SessionLocal
 from backend.app.ml.forecaster import train_and_evaluate_models
@@ -31,6 +32,7 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_production_settings(settings)
     app.state.model_ready = False
     app.state.startup_error = None
     try:
@@ -75,6 +77,12 @@ async def request_id_and_logging_middleware(request: Request, call_next):
         response = await call_next(request)
         elapsed_ms = round((time.monotonic() - start) * 1000, 1)
         response.headers["X-Request-ID"] = req_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if settings.APP_ENV.strip().lower() == "production":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         logger.info("%s %s -> %s (%sms)", request.method, request.url.path, response.status_code, elapsed_ms)
         return response
     finally:
@@ -150,15 +158,16 @@ def readiness_check():
     return {"status": "ready", "database": True, "model_ready": True}
 
 
+_auth_dep = [Depends(get_current_user)]
 app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
-app.include_router(dashboard.router, prefix=settings.API_V1_PREFIX)
-app.include_router(food_items.router, prefix=settings.API_V1_PREFIX)
-app.include_router(daily_records.router, prefix=settings.API_V1_PREFIX)
-app.include_router(events.router, prefix=settings.API_V1_PREFIX)
-app.include_router(ml_routes.router, prefix=settings.API_V1_PREFIX)
-app.include_router(planner.router, prefix=settings.API_V1_PREFIX)
-app.include_router(simulator.router, prefix=settings.API_V1_PREFIX)
-app.include_router(reports.router, prefix=settings.API_V1_PREFIX)
+app.include_router(dashboard.router, prefix=settings.API_V1_PREFIX, dependencies=_auth_dep)
+app.include_router(food_items.router, prefix=settings.API_V1_PREFIX, dependencies=_auth_dep)
+app.include_router(daily_records.router, prefix=settings.API_V1_PREFIX, dependencies=_auth_dep)
+app.include_router(events.router, prefix=settings.API_V1_PREFIX, dependencies=_auth_dep)
+app.include_router(ml_routes.router, prefix=settings.API_V1_PREFIX, dependencies=_auth_dep)
+app.include_router(planner.router, prefix=settings.API_V1_PREFIX, dependencies=_auth_dep)
+app.include_router(simulator.router, prefix=settings.API_V1_PREFIX, dependencies=_auth_dep)
+app.include_router(reports.router, prefix=settings.API_V1_PREFIX, dependencies=_auth_dep)
 
 # Serve built React SPA in production (Docker / single-service deploy)
 _DIST_CANDIDATES = [

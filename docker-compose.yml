@@ -25,12 +25,9 @@ services:
     environment:
       APP_ENV: production
       DEBUG: "false"
+      DEMO_MODE: "false"
       DATABASE_URL: postgresql+psycopg://canteen_user:canteen_dev_password@db:5432/smart_canteen
-      JWT_SECRET_KEY: change-me-in-production-to-a-long-random-string
-      DEMO_MANAGER_USER: manager
-      DEMO_MANAGER_PASSWORD: canteen-manager-demo
-      DEMO_VIEWER_USER: viewer
-      DEMO_VIEWER_PASSWORD: canteen-viewer-demo
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set a strong 32+ char JWT_SECRET_KEY}
       CORS_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
 
 volumes:

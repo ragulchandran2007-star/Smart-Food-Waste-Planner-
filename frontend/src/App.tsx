@@ -2,8 +2,15 @@ import React, { Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./layouts/AppLayout";
 import { ToastProvider } from "./components/ToastContext";
-import { AuthProvider } from "./components/AuthContext";
+import { AuthProvider, useAuth } from "./components/AuthContext";
 import { SkeletonRows } from "./components/ui";
+
+const RequireAuth: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading } = useAuth();
+  if (loading) return <SkeletonRows rows={5} />;
+  if (!user) return <Navigate to="/login" replace />;
+  return <>{children}</>;
+};
 
 const TodayPrepSheetPage = lazy(() =>
   import("./pages/TodayPrepSheetPage").then((m) => ({ default: m.TodayPrepSheetPage }))
@@ -53,23 +60,25 @@ export function App() {
               <Route
                 path="/*"
                 element={
-                  <AppLayout>
-                    <Routes>
-                      <Route path="/" element={<TodayPrepSheetPage />} />
-                      <Route path="/dashboard" element={<DashboardPage />} />
-                      <Route path="/food-items" element={<FoodItemsPage />} />
-                      <Route path="/daily-records" element={<DailyRecordsPage />} />
-                      <Route path="/inventory" element={<InventoryEdaPage />} />
-                      <Route path="/forecast" element={<DemandForecastPage />} />
-                      <Route path="/planner" element={<TodayPrepSheetPage />} />
-                      <Route path="/simulator" element={<CostSimulatorPage />} />
-                      <Route path="/reports" element={<ReportsPage />} />
-                      <Route path="/model-performance" element={<ModelPerformancePage />} />
-                      <Route path="/events" element={<EventCalendarPage />} />
-                      <Route path="/settings" element={<SettingsPage />} />
-                      <Route path="*" element={<Navigate to="/" replace />} />
-                    </Routes>
-                  </AppLayout>
+                  <RequireAuth>
+                    <AppLayout>
+                      <Routes>
+                        <Route path="/" element={<TodayPrepSheetPage />} />
+                        <Route path="/dashboard" element={<DashboardPage />} />
+                        <Route path="/food-items" element={<FoodItemsPage />} />
+                        <Route path="/daily-records" element={<DailyRecordsPage />} />
+                        <Route path="/inventory" element={<InventoryEdaPage />} />
+                        <Route path="/forecast" element={<DemandForecastPage />} />
+                        <Route path="/planner" element={<TodayPrepSheetPage />} />
+                        <Route path="/simulator" element={<CostSimulatorPage />} />
+                        <Route path="/reports" element={<ReportsPage />} />
+                        <Route path="/model-performance" element={<ModelPerformancePage />} />
+                        <Route path="/events" element={<EventCalendarPage />} />
+                        <Route path="/settings" element={<SettingsPage />} />
+                        <Route path="*" element={<Navigate to="/" replace />} />
+                      </Routes>
+                    </AppLayout>
+                  </RequireAuth>
                 }
               />
             </Routes>
