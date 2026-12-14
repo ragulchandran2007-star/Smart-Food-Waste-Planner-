@@ -2,15 +2,41 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+:root {
+  --sc-navy: #0f172a;
+  --sc-emerald: #16a34a;
+  --sc-emerald-deep: #059669;
+  --sc-amber: #d97706;
+  --sc-danger: #dc2626;
+  --sc-bg: #f8fafc;
+  --sc-surface: #ffffff;
+  --sc-border: #e2e8f0;
+  --sc-text: #0f172a;
+  --sc-muted: #64748b;
+  --sc-radius: 0.75rem;
+}
+
+html.dark {
+  --sc-bg: #0b1220;
+  --sc-surface: #111827;
+  --sc-border: #1e293b;
+  --sc-text: #f1f5f9;
+  --sc-muted: #94a3b8;
+}
+
 @layer base {
   body {
-    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: #f8fafc;
-    color: #1e293b;
+    font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    background-color: var(--sc-bg);
+    color: var(--sc-text);
   }
+}
 
-  html.dark body {
-    background-color: #0b1220;
-    color: #f1f5f9;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

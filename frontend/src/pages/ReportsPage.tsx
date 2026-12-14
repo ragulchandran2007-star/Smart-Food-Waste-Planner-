@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { Download, FileText } from "lucide-react";
 import { api } from "../services/api";
+import type { ReportTableResponse } from "../types";
 import { useToast } from "../components/ToastContext";
+import { AssumptionsBadge } from "../components/AssumptionsBadge";
+import { Card } from "../components/ui";
 
 const REPORT_TYPES = [
   { key: "wastage", label: "Food Wastage Report" },
@@ -21,7 +24,7 @@ const REPORT_TYPES = [
 export const ReportsPage: React.FC = () => {
   const [reportType, setReportType] = useState("wastage");
   const [mealSlot, setMealSlot] = useState("");
-  const [report, setReport] = useState<any>(null);
+  const [report, setReport] = useState<ReportTableResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const { addToast } = useToast();
 
@@ -29,8 +32,8 @@ export const ReportsPage: React.FC = () => {
     setLoading(true);
     try {
       setReport(await api.getReportJson(reportType, mealSlot || undefined));
-    } catch (e: any) {
-      addToast(e.message, "error");
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to load report", "error");
     } finally {
       setLoading(false);
     }
@@ -47,8 +50,8 @@ export const ReportsPage: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+    <div className="space-y-5 pb-16 lg:pb-0">
+      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <select
             value={reportType}
@@ -73,23 +76,21 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <a
-            href={exportUrl("csv")}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50"
-          >
+          <a href={exportUrl("csv")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">
             <Download className="h-4 w-4 text-[#16A34A]" /> Export CSV
           </a>
-          <a
-            href={exportUrl("pdf")}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#101828] text-white text-xs font-medium"
-          >
+          <a href={exportUrl("pdf")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F172A] text-white text-xs font-medium">
             <FileText className="h-4 w-4" /> Export PDF
           </a>
         </div>
+      </Card>
+
+      <div className="flex justify-end">
+        <AssumptionsBadge />
       </div>
 
       {report && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+        <Card className="overflow-hidden">
           <div className="p-4 border-b border-slate-200 dark:border-slate-800">
             <h2 className="text-base font-semibold">{report.title}</h2>
             <p className="text-xs text-[#64748B]">{report.subtitle} ({report.row_count} rows)</p>
@@ -98,7 +99,7 @@ export const ReportsPage: React.FC = () => {
             <table className="w-full text-sm">
               <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
                 <tr>
-                  {report.headers.map((h: string) => (
+                  {report.headers.map((h) => (
                     <th key={h} className="px-4 py-3 text-left">{h}</th>
                   ))}
                 </tr>
@@ -109,7 +110,7 @@ export const ReportsPage: React.FC = () => {
                 ) : report.rows.length === 0 ? (
                   <tr><td colSpan={report.headers.length} className="p-6 text-center text-[#64748B]">No records found for this report.</td></tr>
                 ) : (
-                  report.rows.map((row: any[], idx: number) => (
+                  report.rows.map((row, idx) => (
                     <tr key={idx}>
                       {row.map((cell, cIdx) => (
                         <td key={cIdx} className="px-4 py-2.5">{String(cell)}</td>
@@ -120,7 +121,7 @@ export const ReportsPage: React.FC = () => {
               </tbody>
             </table>
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

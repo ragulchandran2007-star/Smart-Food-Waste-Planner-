@@ -1,28 +1,32 @@
 import React, { useEffect, useState } from "react";
 import { CalendarDays, Plus, XCircle, X } from "lucide-react";
-import { api } from "../services/api";
-import { CanteenEvent } from "../types";
+import { api, getNextServiceDate } from "../services/api";
+import type { CanteenEvent } from "../types";
 import { useToast } from "../components/ToastContext";
+import { useAuth } from "../components/AuthContext";
+import { Badge, Card } from "../components/ui";
 
 export const EventCalendarPage: React.FC = () => {
   const [events, setEvents] = useState<CanteenEvent[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({
     title: "",
-    event_date: "2026-12-10",
-    event_type: "Campus Event",
-    status: "Planned",
+    event_date: getNextServiceDate(),
+    event_type: "Campus Event" as CanteenEvent["event_type"],
+    status: "Planned" as CanteenEvent["status"],
     expected_impact_pct: 25,
     impact_basis: "Historical campus event uplift",
+    affected_meal_slots: "Lunch,Snacks",
     description: "",
   });
   const { addToast } = useToast();
+  const { isManager } = useAuth();
 
   const load = async () => {
     try {
       setEvents(await api.listEvents());
-    } catch (e: any) {
-      addToast(e.message, "error");
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to load events", "error");
     }
   };
 
@@ -37,60 +41,62 @@ export const EventCalendarPage: React.FC = () => {
       addToast(`Added event '${form.title}'`);
       setModalOpen(false);
       load();
-    } catch (e: any) {
-      addToast(e.message, "error");
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to add event", "error");
     }
   };
 
   const handleCancel = async (ev: CanteenEvent) => {
+    if (!isManager) {
+      addToast("Sign in as Demo Manager to cancel events.", "warning");
+      return;
+    }
     try {
       await api.cancelEvent(ev.id);
-      addToast(`Cancelled '${ev.title}' — demand forecasts & prep plans will respond on regeneration.`, "warning");
+      addToast(`Cancelled '${ev.title}' — affected meal slots (${ev.affected_meal_slots}) will update on regeneration.`, "warning");
       load();
-    } catch (e: any) {
-      addToast(e.message, "error");
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to cancel event", "error");
     }
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+    <div className="space-y-5 pb-16 lg:pb-0">
+      <Card className="p-4 flex items-center justify-between">
         <div>
           <h2 className="text-sm font-semibold">Campus Event, Exam & Closure Calendar</h2>
-          <p className="text-xs text-[#64748B]">Cancelling a planned event immediately updates active demand features (AT-02).</p>
+          <p className="text-xs text-[#64748B]">Cancelling a planned event immediately updates active demand features for affected slots (AT-02).</p>
         </div>
         <button
-          onClick={() => setModalOpen(true)}
+          onClick={() => {
+            if (!isManager) {
+              addToast("Sign in as Demo Manager to add events.", "warning");
+              return;
+            }
+            setModalOpen(true);
+          }}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#16A34A] text-white text-sm font-medium"
         >
           <Plus className="h-4 w-4" /> Add Event
         </button>
-      </div>
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {events.map((ev) => (
-          <div key={ev.id} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between">
+          <Card key={ev.id} className="p-5 flex flex-col justify-between">
             <div>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <CalendarDays className="h-4 w-4 text-[#16A34A]" />
                   <h3 className="font-semibold text-sm">{ev.title}</h3>
                 </div>
-                <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                    ev.status === "Cancelled"
-                      ? "bg-red-100 text-red-800"
-                      : ev.status === "Planned"
-                      ? "bg-emerald-100 text-emerald-800"
-                      : "bg-slate-100 text-slate-700"
-                  }`}
-                >
+                <Badge variant={ev.status === "Cancelled" ? "red" : ev.status === "Planned" ? "emerald" : "slate"}>
                   {ev.status}
-                </span>
+                </Badge>
               </div>
               <div className="text-xs text-[#64748B] mt-1.5">
-                {ev.event_date} · <strong>{ev.event_type}</strong> · Expected Impact:{" "}
-                <span className="font-semibold text-[#101828] dark:text-white">
+                {ev.event_date} · <strong>{ev.event_type}</strong> · Slots: <strong>{ev.affected_meal_slots}</strong> · Impact:{" "}
+                <span className="font-semibold text-[#0F172A] dark:text-white">
                   {ev.expected_impact_pct >= 0 ? `+${ev.expected_impact_pct}%` : `${ev.expected_impact_pct}%`}
                 </span>
               </div>
@@ -108,13 +114,13 @@ export const EventCalendarPage: React.FC = () => {
                 </button>
               </div>
             )}
-          </div>
+          </Card>
         ))}
       </div>
 
       {modalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 shadow-xl">
+          <Card className="max-w-md w-full p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-semibold">Add Calendar Event</h2>
               <button onClick={() => setModalOpen(false)}><X className="h-5 w-5" /></button>
@@ -122,16 +128,16 @@ export const EventCalendarPage: React.FC = () => {
             <form onSubmit={handleCreate} className="space-y-3 text-sm">
               <div>
                 <label className="block text-xs font-medium mb-1">Event Title</label>
-                <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-transparent" />
+                <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Date</label>
-                  <input type="date" required value={form.event_date} onChange={(e) => setForm({ ...form, event_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-transparent" />
+                  <input type="date" required value={form.event_date} onChange={(e) => setForm({ ...form, event_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">Type</label>
-                  <select value={form.event_type} onChange={(e) => setForm({ ...form, event_type: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white dark:bg-slate-900">
+                  <select value={form.event_type} onChange={(e) => setForm({ ...form, event_type: e.target.value as CanteenEvent["event_type"] })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900">
                     <option value="Campus Event">Campus Event</option>
                     <option value="Exam">Exam</option>
                     <option value="Holiday">Holiday</option>
@@ -140,20 +146,26 @@ export const EventCalendarPage: React.FC = () => {
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-medium mb-1">Expected Impact (%)</label>
-                <input type="number" min="-100" max="200" value={form.expected_impact_pct} onChange={(e) => setForm({ ...form, expected_impact_pct: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-transparent" />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">Expected Impact (%)</label>
+                  <input type="number" min="-100" max="200" value={form.expected_impact_pct} onChange={(e) => setForm({ ...form, expected_impact_pct: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">Affected Meal Slots</label>
+                  <input type="text" value={form.affected_meal_slots} onChange={(e) => setForm({ ...form, affected_meal_slots: e.target.value })} placeholder="Lunch,Snacks or All" className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Description</label>
-                <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-transparent" />
+                <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
                 <button type="submit" className="px-4 py-2 rounded-lg bg-[#16A34A] text-white text-sm font-medium">Save Event</button>
               </div>
             </form>
-          </div>
+          </Card>
         </div>
       )}
     </div>

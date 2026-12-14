@@ -1,23 +1,37 @@
 import React, { useEffect, useState } from "react";
-import { Cpu, Play, CheckCircle2, Terminal } from "lucide-react";
+import { Cpu, Play, CheckCircle2, Terminal, Upload } from "lucide-react";
 import { api } from "../services/api";
-import { ModelVersion } from "../types";
+import type { CensoringComparisonRow, MentorHoldoutResult, ModelVersion } from "../types";
 import { useToast } from "../components/ToastContext";
+import { useAuth } from "../components/AuthContext";
+import { Badge, Card, SkeletonRows } from "../components/ui";
 
 export const ModelPerformancePage: React.FC = () => {
   const [active, setActive] = useState<ModelVersion | null>(null);
   const [history, setHistory] = useState<ModelVersion[]>([]);
+  const [censoringRows, setCensoringRows] = useState<CensoringComparisonRow[]>([]);
+  const [holdoutScore, setHoldoutScore] = useState<MentorHoldoutResult | null>(null);
   const [training, setTraining] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+  const [loading, setLoading] = useState(true);
   const { addToast } = useToast();
+  const { isManager } = useAuth();
 
   const load = async () => {
+    setLoading(true);
     try {
-      const [act, hist] = await Promise.all([api.getActiveModel(), api.getModelHistory()]);
+      const [act, hist, cens] = await Promise.all([
+        api.getActiveModel(),
+        api.getModelHistory(),
+        api.getCensoringComparison(),
+      ]);
       setActive(act);
       setHistory(hist);
-    } catch (e: any) {
-      addToast(e.message, "error");
+      setCensoringRows(cens);
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to load model metrics", "error");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -26,162 +40,286 @@ export const ModelPerformancePage: React.FC = () => {
   }, []);
 
   const handleTrain = async () => {
+    if (!isManager) {
+      addToast("Sign in as Demo Manager to retrain the forecasting model.", "warning");
+      return;
+    }
     setTraining(true);
     try {
-      const res = await api.trainModel("exclude_censored_from_fit");
-      addToast(`Trained ${res.model_name} (${res.version_tag}) in ${res.training_duration_sec}s`);
-      load();
-    } catch (e: any) {
-      addToast(e.message, "error");
-    } finally {
+      const job = await api.trainModelAsync("em_censored_imputation");
+      addToast(`Training job ${job.job_id} queued...`);
+      const poll = setInterval(async () => {
+        try {
+          const st = await api.getTrainingJob(job.job_id);
+          if (st.status === "completed") {
+            clearInterval(poll);
+            setTraining(false);
+            addToast("Model training & 4-fold rolling-origin CV completed!");
+            load();
+          } else if (st.status === "failed") {
+            clearInterval(poll);
+            setTraining(false);
+            addToast(st.error_message || "Training failed", "error");
+          }
+        } catch {
+          clearInterval(poll);
+          setTraining(false);
+        }
+      }, 1500);
+    } catch (e: unknown) {
       setTraining(false);
+      addToast(e instanceof Error ? e.message : "Failed to start training", "error");
     }
   };
 
+  const handleMentorHoldout = async (file: File) => {
+    if (!isManager) {
+      addToast("Sign in as Demo Manager to score Mentor Holdout CSV.", "warning");
+      return;
+    }
+    try {
+      const res = await api.scoreMentorHoldout(file);
+      setHoldoutScore(res);
+      addToast(`Scored ${res.rows_scored} unseen holdout rows (MAE=${res.metrics.mae})`);
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Mentor holdout scoring failed", "error");
+    }
+  };
+
+  if (loading) return <SkeletonRows rows={5} />;
+
   const holdoutMetrics = active?.metrics?.filter((m) => m.split_name === "holdout") || [];
   const selectedHoldout = holdoutMetrics.find((m) => m.is_selected);
-  const perItem = selectedHoldout?.per_item_metrics_json ? JSON.parse(selectedHoldout.per_item_metrics_json) : {};
+  const perItem: Record<string, { item_name: string; n_obs: number; mae: number; rmse: number; wape: number; bias: number; interval_coverage?: number }> =
+    selectedHoldout?.per_item_metrics_json ? JSON.parse(selectedHoldout.per_item_metrics_json) : {};
+  const hp = active?.hyperparameters_json ? JSON.parse(active.hyperparameters_json) : {};
+  const roCv: Record<string, { cv_mae_mean: number; cv_mae_std: number; cv_wape_mean: number; cv_wape_std: number; cv_bias_mean: number; folds: number }> =
+    hp.rolling_origin_cv || {};
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+    <div className="space-y-6 pb-16 lg:pb-0">
+      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-[#16A34A]" /> Active Model & Holdout Evaluation
+            <Cpu className="h-4 w-4 text-[#16A34A]" /> Model Performance, Rolling-Origin CV & Censoring
           </h2>
           <p className="text-xs text-[#64748B]">
-            Chronological Train/Val/Holdout split · Stock-out censored rows excluded from target fit
+            Selected on Validation MAE · Refitted on Train+Val · Holdout scored strictly once
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+            <Upload className="h-4 w-4 text-[#16A34A]" /> Score Mentor Holdout CSV
+            <input type="file" accept=".csv" className="hidden" onChange={(e) => e.target.files?.[0] && handleMentorHoldout(e.target.files[0])} />
+          </label>
           <button
             onClick={() => setShowLogs((s) => !s)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 text-xs font-medium"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
           >
-            <Terminal className="h-4 w-4" /> {showLogs ? "Hide Logs" : "View Training Logs"}
+            <Terminal className="h-4 w-4" /> {showLogs ? "Hide Logs" : "Training Logs"}
           </button>
           <button
             onClick={handleTrain}
             disabled={training}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-medium disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-xs sm:text-sm font-medium disabled:opacity-50"
           >
-            <Play className="h-4 w-4" /> {training ? "Training Models..." : "Train & Evaluate Model"}
+            <Play className="h-4 w-4" /> {training ? "Training..." : "Retrain Model"}
           </button>
         </div>
-      </div>
+      </Card>
 
       {active && (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div className="text-xs text-[#64748B]">Selected Model</div>
+            <Card className="p-4">
+              <div className="text-xs text-[#64748B]">Active Model</div>
               <div className="text-lg font-bold text-[#16A34A] mt-1">{active.model_name}</div>
               <div className="text-xs font-mono text-[#64748B]">{active.version_tag}</div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div className="text-xs text-[#64748B]">Holdout MAE / RMSE</div>
-              <div className="text-lg font-bold mt-1">{selectedHoldout?.mae} / {selectedHoldout?.rmse}</div>
-              <div className="text-xs text-[#64748B]">WAPE: {selectedHoldout?.wape}%</div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div className="text-xs text-[#64748B]">80% Interval Coverage</div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-xs text-[#64748B]">Holdout MAE / WAPE</div>
+              <div className="text-lg font-bold mt-1">{selectedHoldout?.mae} / {selectedHoldout?.wape}%</div>
+              <div className="text-xs text-[#64748B]">RMSE: {selectedHoldout?.rmse}</div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-xs text-[#64748B]">80% Nominal Coverage</div>
               <div className="text-lg font-bold mt-1">{selectedHoldout?.interval_coverage ?? "-"}%</div>
-              <div className="text-xs text-[#64748B]">Holdout empirical coverage</div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div className="text-xs text-[#64748B]">Dataset Split Rows</div>
+              <div className="text-xs text-[#64748B]">Split-conformal holdout</div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-xs text-[#64748B]">Censoring Strategy</div>
+              <div className="text-sm font-bold mt-1">{active.censoring_strategy}</div>
+              <div className="text-xs text-[#64748B]">Refit Train+Val: {hp.refit_on_train_val ? "Yes" : "No"}</div>
+            </Card>
+            <Card className="p-4">
+              <div className="text-xs text-[#64748B]">Split Rows</div>
               <div className="text-lg font-bold mt-1">{active.training_rows} / {active.validation_rows} / {active.holdout_rows}</div>
               <div className="text-xs text-[#64748B]">Train / Val / Holdout</div>
-            </div>
-            <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-              <div className="text-xs text-[#64748B]">Features & Duration</div>
-              <div className="text-lg font-bold mt-1">{active.feature_count} features</div>
-              <div className="text-xs text-[#64748B]">Trained in {active.training_duration_sec}s</div>
-            </div>
+            </Card>
           </div>
 
           {showLogs && (
-            <pre className="bg-[#101828] text-emerald-300 text-xs p-4 rounded-xl overflow-x-auto font-mono leading-relaxed">
+            <pre className="bg-[#0F172A] text-emerald-300 text-xs p-4 rounded-xl overflow-x-auto font-mono leading-relaxed">
               {active.training_log}
             </pre>
           )}
 
-          {/* Candidate Model Comparison Table */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-sm font-semibold">Baseline vs. ML Candidate Comparison (Unseen Holdout Split)</h3>
+          {/* Mentor Holdout Scoring Results */}
+          {holdoutScore && (
+            <Card className="p-5 border-2 border-[#16A34A]">
+              <h3 className="text-sm font-semibold mb-1">
+                Mentor Holdout Evaluation ({holdoutScore.model_name} {holdoutScore.model_version})
+              </h3>
+              <p className="text-xs text-[#64748B] mb-3">
+                Scored {holdoutScore.rows_scored} unseen rows without retraining: MAE={holdoutScore.metrics.mae}, RMSE={holdoutScore.metrics.rmse}, WAPE={holdoutScore.metrics.wape}%, Bias={holdoutScore.metrics.bias}
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="text-left text-[#64748B] border-b">
+                      <th className="py-2">Date</th>
+                      <th className="py-2">Item</th>
+                      <th className="py-2 text-right">Actual</th>
+                      <th className="py-2 text-right">Predicted</th>
+                      <th className="py-2 text-right">Interval</th>
+                      <th className="py-2 text-right">Error</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {holdoutScore.predictions.map((p, idx) => (
+                      <tr key={idx}>
+                        <td className="py-2 font-mono">{p.service_date}</td>
+                        <td className="py-2 font-medium">{p.item_name}</td>
+                        <td className="py-2 text-right">{p.actual} {p.is_lower_bound_censored ? "(LB)" : ""}</td>
+                        <td className="py-2 text-right font-semibold">{p.predicted}</td>
+                        <td className="py-2 text-right text-[#64748B]">[{p.lower_bound}, {p.upper_bound}]</td>
+                        <td className="py-2 text-right">{p.error}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          )}
+
+          {/* Censoring Strategy Comparison vs Hidden Ground Truth */}
+          <Card className="overflow-hidden">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold">Censoring Strategy Comparison (Against Hidden Synthetic Ground Truth)</h3>
+                <p className="text-xs text-[#64748B]">Ground truth is used only for censoring method validation, never as a feature.</p>
+              </div>
+              <Badge variant="emerald">EM Selected</Badge>
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
-                <tr>
-                  <th className="px-4 py-3 text-left">Candidate Model</th>
-                  <th className="px-4 py-3 text-right">MAE</th>
-                  <th className="px-4 py-3 text-right">RMSE</th>
-                  <th className="px-4 py-3 text-right">WAPE (%)</th>
-                  <th className="px-4 py-3 text-right">Bias</th>
-                  <th className="px-4 py-3 text-left">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {holdoutMetrics.map((m) => (
-                  <tr key={m.id} className={m.is_selected ? "bg-emerald-50/50 dark:bg-emerald-950/20" : ""}>
-                    <td className="px-4 py-2.5 font-semibold">{m.candidate_name}</td>
-                    <td className="px-4 py-2.5 text-right">{m.mae}</td>
-                    <td className="px-4 py-2.5 text-right">{m.rmse}</td>
-                    <td className="px-4 py-2.5 text-right">{m.wape}%</td>
-                    <td className="px-4 py-2.5 text-right">{m.bias}</td>
-                    <td className="px-4 py-2.5">
-                      {m.is_selected ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#16A34A]">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Selected Active
-                        </span>
-                      ) : (
-                        <span className="text-xs text-[#64748B]">Evaluated</span>
-                      )}
-                    </td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
+                  <tr>
+                    <th className="px-4 py-3 text-left">Strategy</th>
+                    <th className="px-4 py-3 text-right">Censored MAE</th>
+                    <th className="px-4 py-3 text-right">Censored Bias</th>
+                    <th className="px-4 py-3 text-right">Holdout True MAE</th>
+                    <th className="px-4 py-3 text-right">Holdout True Bias</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {censoringRows.map((r) => (
+                    <tr key={r.strategy} className={r.strategy === "em_censored_imputation" ? "bg-emerald-50/40 dark:bg-emerald-950/20" : ""}>
+                      <td className="px-4 py-2.5 font-mono text-xs font-semibold">{r.strategy}</td>
+                      <td className="px-4 py-2.5 text-right">{r.censored_mae_vs_true}</td>
+                      <td className="px-4 py-2.5 text-right">{r.censored_bias_vs_true}</td>
+                      <td className="px-4 py-2.5 text-right font-bold">{r.holdout_true_mae}</td>
+                      <td className="px-4 py-2.5 text-right">{r.holdout_true_bias}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+
+          {/* Holdout + Rolling Origin CV */}
+          <Card className="overflow-hidden">
+            <div className="p-4 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="text-sm font-semibold">Baseline vs. ML Candidate Comparison (Holdout & 4-Fold Rolling-Origin CV)</h3>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
+                  <tr>
+                    <th className="px-4 py-3 text-left">Candidate</th>
+                    <th className="px-4 py-3 text-right">CV MAE (Mean ± SD)</th>
+                    <th className="px-4 py-3 text-right">Holdout MAE</th>
+                    <th className="px-4 py-3 text-right">Holdout WAPE</th>
+                    <th className="px-4 py-3 text-right">Bias</th>
+                    <th className="px-4 py-3 text-left">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {holdoutMetrics.map((m) => {
+                    const cv = roCv[m.candidate_name];
+                    return (
+                      <tr key={m.id} className={m.is_selected ? "bg-emerald-50/50 dark:bg-emerald-950/20" : ""}>
+                        <td className="px-4 py-2.5 font-semibold">{m.candidate_name}</td>
+                        <td className="px-4 py-2.5 text-right font-mono text-xs">
+                          {cv ? `${cv.cv_mae_mean} ± ${cv.cv_mae_std}` : "-"}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-bold">{m.mae}</td>
+                        <td className="px-4 py-2.5 text-right">{m.wape}%</td>
+                        <td className="px-4 py-2.5 text-right">{m.bias}</td>
+                        <td className="px-4 py-2.5">
+                          {m.is_selected ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#16A34A]">
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Selected
+                            </span>
+                          ) : (
+                            <span className="text-xs text-[#64748B]">Evaluated</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
 
           {/* Per-item holdout errors */}
-          <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+          <Card className="overflow-hidden">
             <div className="p-4 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-sm font-semibold">Per-Item Holdout Forecasting Errors ({active.model_name})</h3>
+              <h3 className="text-sm font-semibold">Per-Item Holdout Errors & Empirical Coverage</h3>
             </div>
-            <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
-                <tr>
-                  <th className="px-4 py-3 text-left">Item Code</th>
-                  <th className="px-4 py-3 text-left">Item Name</th>
-                  <th className="px-4 py-3 text-right">Holdout Obs</th>
-                  <th className="px-4 py-3 text-right">MAE</th>
-                  <th className="px-4 py-3 text-right">RMSE</th>
-                  <th className="px-4 py-3 text-right">WAPE (%)</th>
-                  <th className="px-4 py-3 text-right">Bias</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {Object.entries(perItem).map(([code, m]: [string, any]) => (
-                  <tr key={code}>
-                    <td className="px-4 py-2.5 font-mono text-xs">{code}</td>
-                    <td className="px-4 py-2.5 font-medium">{m.item_name}</td>
-                    <td className="px-4 py-2.5 text-right">{m.n_obs}</td>
-                    <td className="px-4 py-2.5 text-right">{m.mae}</td>
-                    <td className="px-4 py-2.5 text-right">{m.rmse}</td>
-                    <td className="px-4 py-2.5 text-right">{m.wape}%</td>
-                    <td className="px-4 py-2.5 text-right">{m.bias}</td>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
+                  <tr>
+                    <th className="px-4 py-3 text-left">Item</th>
+                    <th className="px-4 py-3 text-right">Obs</th>
+                    <th className="px-4 py-3 text-right">MAE</th>
+                    <th className="px-4 py-3 text-right">WAPE</th>
+                    <th className="px-4 py-3 text-right">Bias</th>
+                    <th className="px-4 py-3 text-right">Coverage</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {Object.entries(perItem).map(([code, m]) => (
+                    <tr key={code}>
+                      <td className="px-4 py-2.5 font-medium">{m.item_name} <span className="text-xs text-[#64748B]">({code})</span></td>
+                      <td className="px-4 py-2.5 text-right">{m.n_obs}</td>
+                      <td className="px-4 py-2.5 text-right">{m.mae}</td>
+                      <td className="px-4 py-2.5 text-right">{m.wape}%</td>
+                      <td className="px-4 py-2.5 text-right">{m.bias}</td>
+                      <td className="px-4 py-2.5 text-right">{m.interval_coverage ?? "-"}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </>
       )}
 
       {history.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-4">
+        <Card className="p-4">
           <h3 className="text-sm font-semibold mb-2">Model Training History</h3>
           <div className="space-y-1.5 text-xs">
             {history.map((h) => (
@@ -193,7 +331,7 @@ export const ModelPerformancePage: React.FC = () => {
               </div>
             ))}
           </div>
-        </div>
+        </Card>
       )}
     </div>
   );

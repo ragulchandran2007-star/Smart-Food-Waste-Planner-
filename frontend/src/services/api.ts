@@ -1,23 +1,78 @@
+import type {
+  AuthUser,
+  CanteenEvent,
+  CensoringComparisonRow,
+  CostAssumption,
+  CsvCommitResponse,
+  CsvPreviewResponse,
+  DailyRecord,
+  DashboardSummary,
+  EdaReport,
+  FoodItem,
+  LoginResponse,
+  ManagerOverrideRecord,
+  MentorHoldoutResult,
+  ModelVersion,
+  PaginatedDailyRecords,
+  PredictionItem,
+  PreparationPlan,
+  ReportTableResponse,
+  SensitivityCurveResponse,
+  SimulationResponse,
+} from "../types";
+
 const API_BASE = "/api/v1";
+const TOKEN_KEY = "canteen_jwt_token";
+
+export function getAuthToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setAuthToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export function getNextServiceDate(): string {
+  const now = new Date();
+  // If before 10 AM, plan for today; otherwise plan for tomorrow's service
+  if (now.getHours() >= 10) {
+    now.setDate(now.getDate() + 1);
+  }
+  return now.toISOString().slice(0, 10);
+}
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = {
+    ...(options?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
+  };
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+
   const res = await fetch(`${API_BASE}${path}`, {
-    headers: {
-      ...(options?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
-      ...options?.headers,
-    },
     ...options,
+    headers: {
+      ...headers,
+      ...(options?.headers as Record<string, string> | undefined),
+    },
   });
 
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
     try {
       const err = await res.json();
-      if (err?.detail) {
+      if (err?.error?.message) {
+        msg = String(err.error.message);
+      } else if (err?.detail) {
         msg = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail);
       }
     } catch {
-      // ignore json parse failure
+      // ignore json parse error
     }
     throw new Error(msg);
   }
@@ -25,11 +80,16 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  login: (username: string, password: string) =>
+    request<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  getMe: () => request<AuthUser>("/auth/me"),
+  resetDemoData: () => request<{ status: string; message: string }>("/auth/demo-reset", { method: "POST" }),
+
   getDashboard: (rangeKey: string, startDate?: string, endDate?: string) => {
     const params = new URLSearchParams({ range_key: rangeKey });
     if (startDate) params.set("start_date", startDate);
     if (endDate) params.set("end_date", endDate);
-    return request<any>(`/dashboard/summary?${params.toString()}`);
+    return request<DashboardSummary>(`/dashboard/summary?${params.toString()}`);
   },
 
   listFoodItems: (params?: { search?: string; meal_slot?: string; active_only?: boolean }) => {
@@ -37,63 +97,85 @@ export const api = {
     if (params?.search) sp.set("search", params.search);
     if (params?.meal_slot) sp.set("meal_slot", params.meal_slot);
     if (params?.active_only) sp.set("active_only", "true");
-    return request<any[]>(`/food-items?${sp.toString()}`);
+    return request<FoodItem[]>(`/food-items?${sp.toString()}`);
   },
-  createFoodItem: (body: any) => request<any>("/food-items", { method: "POST", body: JSON.stringify(body) }),
-  updateFoodItem: (id: number, body: any) => request<any>(`/food-items/${id}`, { method: "PUT", body: JSON.stringify(body) }),
-  deleteFoodItem: (id: number) => request<any>(`/food-items/${id}`, { method: "DELETE" }),
+  createFoodItem: (body: Omit<FoodItem, "id" | "created_at" | "updated_at">) =>
+    request<FoodItem>("/food-items", { method: "POST", body: JSON.stringify(body) }),
+  updateFoodItem: (id: number, body: Partial<Omit<FoodItem, "id" | "item_code" | "created_at" | "updated_at">>) =>
+    request<FoodItem>(`/food-items/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteFoodItem: (id: number) => request<{ status: string }>(`/food-items/${id}`, { method: "DELETE" }),
 
   listDailyRecords: (params: Record<string, string>) => {
     const sp = new URLSearchParams(params);
-    return request<any>(`/daily-records?${sp.toString()}`);
+    return request<PaginatedDailyRecords>(`/daily-records?${sp.toString()}`);
   },
-  createDailyRecord: (body: any) => request<any>("/daily-records", { method: "POST", body: JSON.stringify(body) }),
-  updateDailyRecord: (id: number, body: any) => request<any>(`/daily-records/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  createDailyRecord: (body: Record<string, unknown>) =>
+    request<DailyRecord>("/daily-records", { method: "POST", body: JSON.stringify(body) }),
+  updateDailyRecord: (id: number, body: Record<string, unknown>) =>
+    request<DailyRecord>(`/daily-records/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   previewCsvImport: (file: File) => {
     const fd = new FormData();
     fd.append("file", file);
-    return request<any>("/daily-records/import/preview", { method: "POST", body: fd });
+    return request<CsvPreviewResponse>("/daily-records/import/preview", { method: "POST", body: fd });
   },
   commitCsvImport: (file: File) => {
     const fd = new FormData();
     fd.append("file", file);
-    return request<any>("/daily-records/import/commit", { method: "POST", body: fd });
+    return request<CsvCommitResponse>("/daily-records/import/commit", { method: "POST", body: fd });
   },
 
-  listEvents: () => request<any[]>("/events"),
-  createEvent: (body: any) => request<any>("/events", { method: "POST", body: JSON.stringify(body) }),
-  updateEvent: (id: number, body: any) => request<any>(`/events/${id}`, { method: "PUT", body: JSON.stringify(body) }),
-  cancelEvent: (id: number) => request<any>(`/events/${id}/cancel`, { method: "POST" }),
+  listEvents: () => request<CanteenEvent[]>("/events"),
+  createEvent: (body: Omit<CanteenEvent, "id">) =>
+    request<CanteenEvent>("/events", { method: "POST", body: JSON.stringify(body) }),
+  updateEvent: (id: number, body: Partial<CanteenEvent>) =>
+    request<CanteenEvent>(`/events/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  cancelEvent: (id: number) => request<CanteenEvent>(`/events/${id}/cancel`, { method: "POST" }),
 
-  trainModel: (censoringStrategy = "exclude_censored_from_fit") =>
-    request<any>("/ml/train", { method: "POST", body: JSON.stringify({ censoring_strategy: censoringStrategy }) }),
-  getActiveModel: () => request<any>("/ml/models/active"),
-  getModelHistory: () => request<any[]>("/ml/models/history"),
+  trainModel: (censoringStrategy = "em_censored_imputation") =>
+    request<ModelVersion>("/ml/train", { method: "POST", body: JSON.stringify({ censoring_strategy: censoringStrategy }) }),
+  trainModelAsync: (censoringStrategy = "em_censored_imputation") =>
+    request<{ job_id: string; status: string }>("/ml/train/async", {
+      method: "POST",
+      body: JSON.stringify({ censoring_strategy: censoringStrategy }),
+    }),
+  getTrainingJob: (jobId: string) =>
+    request<{ job_id: string; status: string; error_message?: string | null }>(`/ml/train/jobs/${jobId}`),
+  getActiveModel: () => request<ModelVersion | null>("/ml/models/active"),
+  getModelHistory: () => request<ModelVersion[]>("/ml/models/history"),
+  getCensoringComparison: () => request<CensoringComparisonRow[]>("/ml/censoring-comparison"),
+  scoreMentorHoldout: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<MentorHoldoutResult>("/ml/mentor-holdout", { method: "POST", body: fd });
+  },
   generateForecast: (body: { target_date: string; meal_slot?: string }) =>
-    request<any[]>("/ml/forecast", { method: "POST", body: JSON.stringify(body) }),
+    request<PredictionItem[]>("/ml/forecast", { method: "POST", body: JSON.stringify(body) }),
   listForecasts: (targetDate?: string) =>
-    request<any[]>(`/ml/forecasts${targetDate ? `?target_date=${targetDate}` : ""}`),
+    request<PredictionItem[]>(`/ml/forecasts${targetDate ? `?target_date=${targetDate}` : ""}`),
 
   generatePlan: (body: { plan_date: string; meal_slot?: string; policy_name: string; shortage_penalty_per_unit?: number }) =>
-    request<any[]>("/planner/generate", { method: "POST", body: JSON.stringify(body) }),
+    request<PreparationPlan[]>("/planner/generate", { method: "POST", body: JSON.stringify(body) }),
   listPlans: (planDate?: string) =>
-    request<any[]>(`/planner/plans${planDate ? `?plan_date=${planDate}` : ""}`),
+    request<PreparationPlan[]>(`/planner/plans${planDate ? `?plan_date=${planDate}` : ""}`),
   overridePlan: (planId: number, body: { final_qty: number; reason: string; manager_name?: string }) =>
-    request<any>(`/planner/plans/${planId}/override`, { method: "POST", body: JSON.stringify(body) }),
-  listOverrides: () => request<any[]>("/planner/overrides"),
+    request<PreparationPlan>(`/planner/plans/${planId}/override`, { method: "POST", body: JSON.stringify(body) }),
+  listOverrides: () => request<ManagerOverrideRecord[]>("/planner/overrides"),
 
-  getAssumptions: () => request<any>("/planner/assumptions"),
-  updateAssumptions: (body: any) => request<any>("/planner/assumptions", { method: "PUT", body: JSON.stringify(body) }),
+  getAssumptions: () => request<CostAssumption>("/planner/assumptions"),
+  updateAssumptions: (body: Partial<CostAssumption>) =>
+    request<CostAssumption>("/planner/assumptions", { method: "PUT", body: JSON.stringify(body) }),
 
   runSimulation: (body: { shortage_penalty_per_unit: number; waste_disposal_cost_per_unit: number; horizon_days: number }) =>
-    request<any>("/simulator/run", { method: "POST", body: JSON.stringify(body) }),
-  getSimulationHistory: () => request<any[]>("/simulator/history"),
+    request<SimulationResponse>("/simulator/run", { method: "POST", body: JSON.stringify(body) }),
+  getSensitivityCurve: (evalPenalty = 25, disposalCost = 3, horizonDays = 30) =>
+    request<SensitivityCurveResponse>(
+      `/simulator/sensitivity?eval_penalty=${evalPenalty}&disposal_cost=${disposalCost}&horizon_days=${horizonDays}`
+    ),
 
-  getEdaReport: () => request<any>("/reports/eda"),
-  generateEdaFigures: () => request<any>("/reports/eda/figures", { method: "POST" }),
+  getEdaReport: () => request<EdaReport>("/reports/eda"),
   getReportJson: (reportType: string, mealSlot?: string) => {
     const sp = new URLSearchParams({ report_type: reportType, export_format: "json" });
     if (mealSlot) sp.set("meal_slot", mealSlot);
-    return request<any>(`/reports/generate?${sp.toString()}`);
+    return request<ReportTableResponse>(`/reports/generate?${sp.toString()}`);
   },
 };

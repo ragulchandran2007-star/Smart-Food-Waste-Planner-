@@ -1,41 +1,71 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppLayout } from "./layouts/AppLayout";
 import { ToastProvider } from "./components/ToastContext";
-import { DashboardPage } from "./pages/DashboardPage";
-import { FoodItemsPage } from "./pages/FoodItemsPage";
-import { DailyRecordsPage } from "./pages/DailyRecordsPage";
-import { InventoryEdaPage } from "./pages/InventoryEdaPage";
-import { DemandForecastPage } from "./pages/DemandForecastPage";
-import { PreparationPlannerPage } from "./pages/PreparationPlannerPage";
-import { CostSimulatorPage } from "./pages/CostSimulatorPage";
-import { ReportsPage } from "./pages/ReportsPage";
-import { ModelPerformancePage } from "./pages/ModelPerformancePage";
-import { EventCalendarPage } from "./pages/EventCalendarPage";
-import { SettingsPage } from "./pages/SettingsPage";
+import { AuthProvider } from "./components/AuthContext";
+import { SkeletonRows } from "./components/ui";
+
+const TodayPrepSheetPage = lazy(() =>
+  import("./pages/TodayPrepSheetPage").then((m) => ({ default: m.TodayPrepSheetPage }))
+);
+const DashboardPage = lazy(() =>
+  import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage }))
+);
+const FoodItemsPage = lazy(() =>
+  import("./pages/FoodItemsPage").then((m) => ({ default: m.FoodItemsPage }))
+);
+const DailyRecordsPage = lazy(() =>
+  import("./pages/DailyRecordsPage").then((m) => ({ default: m.DailyRecordsPage }))
+);
+const InventoryEdaPage = lazy(() =>
+  import("./pages/InventoryEdaPage").then((m) => ({ default: m.InventoryEdaPage }))
+);
+const DemandForecastPage = lazy(() =>
+  import("./pages/DemandForecastPage").then((m) => ({ default: m.DemandForecastPage }))
+);
+const CostSimulatorPage = lazy(() =>
+  import("./pages/CostSimulatorPage").then((m) => ({ default: m.CostSimulatorPage }))
+);
+const ReportsPage = lazy(() =>
+  import("./pages/ReportsPage").then((m) => ({ default: m.ReportsPage }))
+);
+const ModelPerformancePage = lazy(() =>
+  import("./pages/ModelPerformancePage").then((m) => ({ default: m.ModelPerformancePage }))
+);
+const EventCalendarPage = lazy(() =>
+  import("./pages/EventCalendarPage").then((m) => ({ default: m.EventCalendarPage }))
+);
+const SettingsPage = lazy(() =>
+  import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage }))
+);
 
 export function App() {
   return (
-    <ToastProvider>
-      <BrowserRouter>
-        <AppLayout>
-          <Routes>
-            <Route path="/" element={<DashboardPage />} />
-            <Route path="/food-items" element={<FoodItemsPage />} />
-            <Route path="/daily-records" element={<DailyRecordsPage />} />
-            <Route path="/inventory" element={<InventoryEdaPage />} />
-            <Route path="/forecast" element={<DemandForecastPage />} />
-            <Route path="/planner" element={<PreparationPlannerPage />} />
-            <Route path="/simulator" element={<CostSimulatorPage />} />
-            <Route path="/reports" element={<ReportsPage />} />
-            <Route path="/model-performance" element={<ModelPerformancePage />} />
-            <Route path="/events" element={<EventCalendarPage />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </AppLayout>
-      </BrowserRouter>
-    </ToastProvider>
+    <AuthProvider>
+      <ToastProvider>
+        <BrowserRouter>
+          <AppLayout>
+            <Suspense fallback={<SkeletonRows rows={5} />}>
+              <Routes>
+                <Route path="/" element={<TodayPrepSheetPage />} />
+                <Route path="/dashboard" element={<DashboardPage />} />
+                <Route path="/food-items" element={<FoodItemsPage />} />
+                <Route path="/daily-records" element={<DailyRecordsPage />} />
+                <Route path="/inventory" element={<InventoryEdaPage />} />
+                <Route path="/forecast" element={<DemandForecastPage />} />
+                <Route path="/planner" element={<TodayPrepSheetPage />} />
+                <Route path="/simulator" element={<CostSimulatorPage />} />
+                <Route path="/reports" element={<ReportsPage />} />
+                <Route path="/model-performance" element={<ModelPerformancePage />} />
+                <Route path="/events" element={<EventCalendarPage />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </AppLayout>
+        </BrowserRouter>
+      </ToastProvider>
+    </AuthProvider>
   );
 }
 

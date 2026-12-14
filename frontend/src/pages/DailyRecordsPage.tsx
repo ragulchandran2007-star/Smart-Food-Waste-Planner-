@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react";
-import { Plus, Upload, Download, AlertTriangle, CheckCircle2, X } from "lucide-react";
-import { api } from "../services/api";
-import { DailyRecord, FoodItem } from "../types";
+import { Plus, Upload, Download, AlertTriangle, CheckCircle2, Wrench, X } from "lucide-react";
+import { api, getNextServiceDate } from "../services/api";
+import type { CsvPreviewResponse, DailyRecord, FoodItem } from "../types";
 import { useToast } from "../components/ToastContext";
+import { useAuth } from "../components/AuthContext";
+import { Badge, Card } from "../components/ui";
 
 export const DailyRecordsPage: React.FC = () => {
   const [records, setRecords] = useState<DailyRecord[]>([]);
@@ -12,12 +14,16 @@ export const DailyRecordsPage: React.FC = () => {
   const [censoredOnly, setCensoredOnly] = useState(false);
   const [mismatchOnly, setMismatchOnly] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [fixTarget, setFixTarget] = useState<DailyRecord | null>(null);
+  const [fixDisposal, setFixDisposal] = useState(0);
+  const [fixNote, setFixNote] = useState("");
   const [csvFile, setCsvFile] = useState<File | null>(null);
-  const [csvPreview, setCsvPreview] = useState<any>(null);
+  const [csvPreview, setCsvPreview] = useState<CsvPreviewResponse | null>(null);
   const { addToast } = useToast();
+  const { isManager } = useAuth();
 
   const [form, setForm] = useState({
-    service_date: "2026-12-07",
+    service_date: getNextServiceDate(),
     meal_slot: "Lunch",
     item_id: 1,
     units_prepared: 100,
@@ -45,8 +51,8 @@ export const DailyRecordsPage: React.FC = () => {
       if (itemRes.length > 0 && form.item_id === 1) {
         setForm((f) => ({ ...f, item_id: itemRes[0].id, meal_slot: itemRes[0].meal_slot }));
       }
-    } catch (e: any) {
-      addToast(e.message, "error");
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to load records", "error");
     }
   };
 
@@ -73,18 +79,37 @@ export const DailyRecordsPage: React.FC = () => {
       }
       setAddOpen(false);
       load();
-    } catch (e: any) {
-      addToast(e.message, "error");
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to create record", "error");
+    }
+  };
+
+  const handleReconcileFix = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fixTarget) return;
+    try {
+      await api.updateDailyRecord(fixTarget.id, {
+        other_disposal_units: Number(fixDisposal),
+        notes: `${fixTarget.notes ? fixTarget.notes + " | " : ""}Reconciled disposal: ${fixNote}`,
+      });
+      addToast(`Reconciled ${fixTarget.item_name} (${fixTarget.service_date}) without altering raw sales.`);
+      setFixTarget(null);
+      load();
+    } catch (err: unknown) {
+      addToast(err instanceof Error ? err.message : "Failed to update record", "error");
     }
   };
 
   const handleCsvPreview = async (file: File) => {
+    if (!isManager) {
+      addToast("Sign in as Demo Manager to import CSV records.", "warning");
+      return;
+    }
     setCsvFile(file);
     try {
-      const prev = await api.previewCsvImport(file);
-      setCsvPreview(prev);
-    } catch (e: any) {
-      addToast(e.message, "error");
+      setCsvPreview(await api.previewCsvImport(file));
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Preview failed", "error");
     }
   };
 
@@ -96,14 +121,14 @@ export const DailyRecordsPage: React.FC = () => {
       setCsvPreview(null);
       setCsvFile(null);
       load();
-    } catch (e: any) {
-      addToast(e.message, "error");
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Import failed", "error");
     }
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
+    <div className="space-y-5 pb-16 lg:pb-0">
+      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <label className="inline-flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={censoredOnly} onChange={(e) => { setPage(1); setCensoredOnly(e.target.checked); }} />
@@ -117,14 +142,8 @@ export const DailyRecordsPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-            <Upload className="h-4 w-4 text-[#16A34A]" />
-            Import CSV
-            <input
-              type="file"
-              accept=".csv"
-              className="hidden"
-              onChange={(e) => e.target.files?.[0] && handleCsvPreview(e.target.files[0])}
-            />
+            <Upload className="h-4 w-4 text-[#16A34A]" /> Import CSV
+            <input type="file" accept=".csv" className="hidden" onChange={(e) => e.target.files?.[0] && handleCsvPreview(e.target.files[0])} />
           </label>
           <a
             href="/api/v1/daily-records/export/csv"
@@ -133,36 +152,38 @@ export const DailyRecordsPage: React.FC = () => {
             <Download className="h-4 w-4" /> Export Ledger CSV
           </a>
           <button
-            onClick={() => setAddOpen(true)}
+            onClick={() => {
+              if (!isManager) {
+                addToast("Sign in as Demo Manager to log records.", "warning");
+                return;
+              }
+              setAddOpen(true);
+            }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#16A34A] text-white text-xs font-medium"
           >
             <Plus className="h-4 w-4" /> Log Daily Service
           </button>
         </div>
-      </div>
+      </Card>
 
-      {/* CSV Preview Banner */}
       {csvPreview && (
-        <div className="bg-white dark:bg-slate-900 rounded-xl border-2 border-[#16A34A] p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-semibold">CSV Import Preview: {csvPreview.filename}</h3>
-              <p className="text-xs text-[#64748B]">
-                Total: {csvPreview.total_rows} · Valid: {csvPreview.valid_rows} · Duplicates: {csvPreview.duplicate_rows} · Mismatches: {csvPreview.mismatch_rows} · Errors: {csvPreview.error_rows}
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button onClick={() => setCsvPreview(null)} className="px-3 py-1.5 rounded-lg border text-xs">Cancel</button>
-              <button onClick={handleCsvCommit} className="px-3 py-1.5 rounded-lg bg-[#16A34A] text-white text-xs font-medium">
-                Confirm & Save Import
-              </button>
-            </div>
+        <Card className="border-2 border-[#16A34A] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold">CSV Import Preview: {csvPreview.filename}</h3>
+            <p className="text-xs text-[#64748B]">
+              Total: {csvPreview.total_rows} · Valid: {csvPreview.valid_rows} · Duplicates: {csvPreview.duplicate_rows} · Mismatches: {csvPreview.mismatch_rows} · Errors: {csvPreview.error_rows}
+            </p>
           </div>
-        </div>
+          <div className="flex gap-2">
+            <button onClick={() => setCsvPreview(null)} className="px-3 py-1.5 rounded-lg border text-xs">Cancel</button>
+            <button onClick={handleCsvCommit} className="px-3 py-1.5 rounded-lg bg-[#16A34A] text-white text-xs font-medium">
+              Confirm & Save Import
+            </button>
+          </div>
+        </Card>
       )}
 
-      {/* Records Table */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+      <Card className="overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
@@ -187,29 +208,40 @@ export const DailyRecordsPage: React.FC = () => {
                   </td>
                   <td className="px-4 py-2.5 text-right font-medium">{r.units_prepared}</td>
                   <td className="px-4 py-2.5 text-right font-semibold text-[#16A34A]">{r.units_sold}</td>
-                  <td className="px-4 py-2.5 text-right text-[#F59E0B]">{r.leftover_units}</td>
+                  <td className="px-4 py-2.5 text-right text-[#D97706]">{r.leftover_units}</td>
                   <td className="px-4 py-2.5">
                     {r.reconciliation_status === "matched" ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-emerald-700 font-medium">
+                      <span className="inline-flex items-center gap-1 text-xs text-[#16A34A] font-medium">
                         <CheckCircle2 className="h-3.5 w-3.5" /> Matched
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-xs text-red-700 font-medium">
-                        <AlertTriangle className="h-3.5 w-3.5" /> Diff ({r.reconciliation_diff})
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 text-xs text-[#DC2626] font-medium">
+                          <AlertTriangle className="h-3.5 w-3.5" /> Diff ({r.reconciliation_diff})
+                        </span>
+                        {isManager && (
+                          <button
+                            onClick={() => {
+                              setFixTarget(r);
+                              setFixDisposal(Math.max(0, r.reconciliation_diff));
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-[11px] font-medium"
+                          >
+                            <Wrench className="h-3 w-3" /> Document Disposal
+                          </button>
+                        )}
+                      </div>
                     )}
                   </td>
                   <td className="px-4 py-2.5">
                     {r.is_censored ? (
-                      <span className="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800 font-medium">
-                        Censored ({r.stock_out_time || "Stock-out"})
-                      </span>
+                      <Badge variant="amber">Censored ({r.stock_out_time || "Stock-out"})</Badge>
                     ) : (
                       <span className="text-xs text-slate-400">Uncensored</span>
                     )}
                   </td>
                   <td className="px-4 py-2.5 text-xs">
-                    <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 mr-1.5">{r.data_source}</span>
+                    <Badge variant={r.data_source === "observed_spot" ? "emerald" : "slate"}>{r.data_source}</Badge>{" "}
                     <span className="text-[#64748B]">{r.day_type}</span>
                   </td>
                 </tr>
@@ -220,19 +252,43 @@ export const DailyRecordsPage: React.FC = () => {
         <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-[#64748B]">
           <span>Showing page {page} ({total} total records)</span>
           <div className="flex gap-2">
-            <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="px-3 py-1 rounded border disabled:opacity-40">
-              Previous
-            </button>
-            <button disabled={page * 20 >= total} onClick={() => setPage((p) => p + 1)} className="px-3 py-1 rounded border disabled:opacity-40">
-              Next
-            </button>
+            <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="px-3 py-1 rounded border disabled:opacity-40">Previous</button>
+            <button disabled={page * 20 >= total} onClick={() => setPage((p) => p + 1)} className="px-3 py-1 rounded border disabled:opacity-40">Next</button>
           </div>
         </div>
-      </div>
+      </Card>
+
+      {fixTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <Card className="max-w-md w-full p-6">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-base font-semibold">Document Other Disposal (FR-01)</h2>
+              <button onClick={() => setFixTarget(null)}><X className="h-5 w-5" /></button>
+            </div>
+            <p className="text-xs text-[#64748B] mb-3">
+              Raw prepared ({fixTarget.units_prepared}) and sold ({fixTarget.units_sold}) are never silently altered. Document verified spoilage/spill disposal units to reconcile.
+            </p>
+            <form onSubmit={handleReconcileFix} className="space-y-3 text-sm">
+              <div>
+                <label className="block text-xs font-medium mb-1">Other Disposal Units</label>
+                <input type="number" min="0" required value={fixDisposal} onChange={(e) => setFixDisposal(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">Reason / Note</label>
+                <input type="text" required value={fixNote} onChange={(e) => setFixNote(e.target.value)} placeholder="e.g. Verified kitchen spill" className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={() => setFixTarget(null)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
+                <button type="submit" className="px-4 py-2 rounded-lg bg-[#16A34A] text-white text-sm font-medium">Save & Reconcile</button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
 
       {addOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 shadow-xl">
+          <Card className="max-w-lg w-full p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-base font-semibold">Log Daily Service Record</h2>
               <button onClick={() => setAddOpen(false)}><X className="h-5 w-5" /></button>
@@ -240,7 +296,7 @@ export const DailyRecordsPage: React.FC = () => {
             <form onSubmit={handleCreate} className="grid grid-cols-2 gap-3 text-sm">
               <div>
                 <label className="block text-xs font-medium mb-1">Service Date</label>
-                <input type="date" required value={form.service_date} onChange={(e) => setForm({ ...form, service_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-transparent" />
+                <input type="date" required value={form.service_date} onChange={(e) => setForm({ ...form, service_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Food Item</label>
@@ -250,7 +306,7 @@ export const DailyRecordsPage: React.FC = () => {
                     const it = items.find((x) => x.id === Number(e.target.value));
                     setForm({ ...form, item_id: Number(e.target.value), meal_slot: it?.meal_slot || form.meal_slot });
                   }}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white dark:bg-slate-900"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
                 >
                   {items.map((it) => (
                     <option key={it.id} value={it.id}>{it.item_code} — {it.name}</option>
@@ -259,19 +315,19 @@ export const DailyRecordsPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Units Prepared</label>
-                <input type="number" min="0" required value={form.units_prepared} onChange={(e) => setForm({ ...form, units_prepared: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-transparent" />
+                <input type="number" min="0" required value={form.units_prepared} onChange={(e) => setForm({ ...form, units_prepared: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Units Sold</label>
-                <input type="number" min="0" required value={form.units_sold} onChange={(e) => setForm({ ...form, units_sold: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-transparent" />
+                <input type="number" min="0" required value={form.units_sold} onChange={(e) => setForm({ ...form, units_sold: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">Leftover Units</label>
-                <input type="number" min="0" required value={form.leftover_units} onChange={(e) => setForm({ ...form, leftover_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-transparent" />
+                <input type="number" min="0" required value={form.leftover_units} onChange={(e) => setForm({ ...form, leftover_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Other Disposal Units</label>
-                <input type="number" min="0" value={form.other_disposal_units} onChange={(e) => setForm({ ...form, other_disposal_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-transparent" />
+                <label className="block text-xs font-medium mb-1">Other Disposal</label>
+                <input type="number" min="0" value={form.other_disposal_units} onChange={(e) => setForm({ ...form, other_disposal_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div className="col-span-2 flex items-center gap-4 pt-1">
                 <label className="inline-flex items-center gap-2 text-xs">
@@ -288,7 +344,7 @@ export const DailyRecordsPage: React.FC = () => {
                 <button type="submit" className="px-4 py-2 rounded-lg bg-[#16A34A] text-white text-sm font-medium">Save & Reconcile</button>
               </div>
             </form>
-          </div>
+          </Card>
         </div>
       )}
     </div>
