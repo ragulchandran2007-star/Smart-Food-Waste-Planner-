@@ -136,11 +136,11 @@ export const DailyRecordsPage: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <label className="inline-flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={censoredOnly} onChange={(e) => { setPage(1); setCensoredOnly(e.target.checked); }} />
-            <span>Stock-out Censored Only</span>
+            <span>Sold Out Early Only</span>
           </label>
           <label className="inline-flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={mismatchOnly} onChange={(e) => { setPage(1); setMismatchOnly(e.target.checked); }} />
-            <span>Reconciliation Mismatches</span>
+            <span>Count Mismatches (Prepared ≠ Sold + Leftover)</span>
           </label>
         </div>
 
@@ -163,19 +163,19 @@ export const DailyRecordsPage: React.FC = () => {
             href="/api/v1/daily-records/export/csv"
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
           >
-            <Download className="h-4 w-4" /> Export Ledger CSV
+            <Download className="h-4 w-4" /> Download CSV
           </a>
           <button
             onClick={() => {
               if (!isManager) {
-                addToast("Sign in as Demo Manager to log records.", "warning");
+                addToast("Sign in as a Manager to log records.", "warning");
                 return;
               }
               setAddOpen(true);
             }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#16A34A] text-white text-xs font-medium"
           >
-            <Plus className="h-4 w-4" /> Log Daily Service
+            <Plus className="h-4 w-4" /> Add Daily Entry
           </button>
         </div>
       </Card>

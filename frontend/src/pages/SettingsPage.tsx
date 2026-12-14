@@ -1,12 +1,18 @@
 import React, { useEffect, useState } from "react";
-import { Save, RotateCcw } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Save, RotateCcw, Sliders, Settings as SettingsIcon } from "lucide-react";
 import { api } from "../services/api";
 import type { CostAssumption } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
 import { Card, PageIntro } from "../components/ui";
+import { CostSimulatorPage } from "./CostSimulatorPage";
 
 export const SettingsPage: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [tab, setTab] = useState<"cost" | "simulator">(
+    searchParams.get("tab") === "simulator" ? "simulator" : "cost"
+  );
   const [form, setForm] = useState<CostAssumption | null>(null);
   const [resetting, setResetting] = useState(false);
   const { addToast } = useToast();
@@ -58,12 +64,45 @@ export const SettingsPage: React.FC = () => {
   if (!form) return <div className="p-6 text-sm text-[#64748B]">Loading settings...</div>;
 
   return (
-    <div className="space-y-6 max-w-2xl pb-16 lg:pb-0">
+    <div className="space-y-6 pb-16 lg:pb-0">
       <PageIntro
-        title="Settings"
-        description="Set your waste disposal cost, shortage penalty, and invite staff members to your canteen workspace."
+        title="Settings & Policy Simulator"
+        description="Set your waste & shortage costs, or test Conservative, Balanced, and High-Demand plans in the Policy Simulator."
       />
-      <Card className="p-6">
+      <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "cost"}
+          onClick={() => { setTab("cost"); setSearchParams({}); }}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+            tab === "cost"
+              ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+          }`}
+        >
+          <SettingsIcon className="h-3.5 w-3.5 text-[#16A34A]" /> Cost Settings
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "simulator"}
+          onClick={() => { setTab("simulator"); setSearchParams({ tab: "simulator" }); }}
+          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+            tab === "simulator"
+              ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs"
+              : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+          }`}
+        >
+          <Sliders className="h-3.5 w-3.5 text-[#16A34A]" /> Policy Simulator
+        </button>
+      </div>
+
+      {tab === "simulator" ? (
+        <CostSimulatorPage />
+      ) : (
+        <div className="space-y-6 max-w-2xl">
+          <Card className="p-6">
         <h2 className="text-base font-semibold mb-1">Cost Assumptions &amp; Policy Parameters</h2>
         <p className="text-xs text-[#64748B] mb-5">
           All savings estimates, prep recommendations, and policy simulations declare these explicit cost assumptions.
@@ -114,6 +153,8 @@ export const SettingsPage: React.FC = () => {
           <RotateCcw className="h-4 w-4" /> {resetting ? "Resetting..." : "Reset Demo Data"}
         </button>
       </Card>
+        </div>
+      )}
     </div>
   );
 };

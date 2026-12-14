@@ -172,29 +172,33 @@ export const ModelPerformancePage: React.FC = () => {
           )}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <Card className="p-4">
-              <div className="text-xs text-[#64748B]">Active Model</div>
+              <div className="text-xs text-[#64748B]">Best Forecast Method</div>
               <div className="text-lg font-bold text-[#16A34A] mt-1">{active.model_name}</div>
               <div className="text-xs font-mono text-[#64748B]">{active.version_tag}</div>
             </Card>
             <Card className="p-4">
-              <div className="text-xs text-[#64748B]">Holdout MAE / WAPE</div>
-              <div className="text-lg font-bold mt-1">{selectedHoldout?.mae} / {selectedHoldout?.wape}%</div>
+              <div className="text-xs text-[#64748B]">Average Error (Plates Off)</div>
+              <div className="text-lg font-bold mt-1">±{selectedHoldout?.mae} plates ({selectedHoldout?.wape}%)</div>
               <div className="text-xs text-[#64748B]">RMSE: {selectedHoldout?.rmse}</div>
             </Card>
             <Card className="p-4">
-              <div className="text-xs text-[#64748B]">80% Nominal Coverage</div>
+              <div className="text-xs text-[#64748B]">Range Hit Rate</div>
               <div className="text-lg font-bold mt-1">{selectedHoldout?.interval_coverage ?? "-"}%</div>
-              <div className="text-xs text-[#64748B]">Empirical holdout range</div>
+              <div className="text-xs text-[#64748B]">Fell inside low–high range</div>
             </Card>
             <Card className="p-4">
-              <div className="text-xs text-[#64748B]">Censoring Strategy</div>
-              <div className="text-sm font-bold mt-1">{active.censoring_strategy}</div>
-              <div className="text-xs text-[#64748B]">Refit Train+Val: {hp.refit_on_train_val ? "Yes" : "No"}</div>
+              <div className="text-xs text-[#64748B]">Sell-Out Adjustment</div>
+              <div className="text-sm font-bold mt-1">
+                {active.censoring_strategy === "em_censored_imputation" ? "Enabled (Early Sell-Outs)" : active.censoring_strategy}
+              </div>
+              <div className="text-xs text-[#64748B]">Refitted on latest history: {hp.refit_on_train_val ? "Yes" : "No"}</div>
             </Card>
             <Card className="p-4">
-              <div className="text-xs text-[#64748B]">Split Rows</div>
-              <div className="text-lg font-bold mt-1">{active.training_rows} / {active.validation_rows} / {active.holdout_rows}</div>
-              <div className="text-xs text-[#64748B]">Train / Val / Holdout</div>
+              <div className="text-xs text-[#64748B]">Records Checked</div>
+              <div className="text-lg font-bold mt-1">{active.training_rows + active.validation_rows + active.holdout_rows}</div>
+              <div className="text-xs text-[#64748B]">
+                {active.training_rows} train · {active.validation_rows} val · {active.holdout_rows} test
+              </div>
             </Card>
           </div>
 

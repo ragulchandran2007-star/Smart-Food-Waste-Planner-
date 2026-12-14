@@ -31,7 +31,7 @@ const NAV_SECTIONS = [
   {
     title: "DAILY WORKSPACE",
     items: [
-      { to: "/", label: "Prep Sheet", icon: ChefHat },
+      { to: "/", label: "Preparation Sheet", icon: ChefHat },
       { to: "/dashboard", label: "Overview", icon: LayoutDashboard },
       { to: "/food-items", label: "Food Inventory", icon: UtensilsCrossed },
       { to: "/daily-records", label: "Daily Sales Log", icon: ClipboardList },
@@ -40,8 +40,7 @@ const NAV_SECTIONS = [
   {
     title: "PLANNING & INSIGHTS",
     items: [
-      { to: "/forecast", label: "Meal Forecast", icon: TrendingUp },
-      { to: "/simulator", label: "Policy Simulator", icon: Sliders },
+      { to: "/model-performance", label: "Forecast Accuracy", icon: Cpu },
       { to: "/events", label: "Events & Holidays", icon: CalendarDays },
       { to: "/reports", label: "Waste Reports", icon: FileBarChart2 },
     ],
@@ -50,7 +49,6 @@ const NAV_SECTIONS = [
     title: "SETUP & HEALTH",
     items: [
       { to: "/inventory", label: "Data Health", icon: DatabaseZap },
-      { to: "/model-performance", label: "Forecast Accuracy", icon: Cpu },
       { to: "/settings", label: "Settings", icon: Settings },
     ],
   },

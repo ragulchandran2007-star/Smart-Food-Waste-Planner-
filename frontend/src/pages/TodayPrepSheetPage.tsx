@@ -189,7 +189,7 @@ export const TodayPrepSheetPage: React.FC = () => {
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => navigate("/simulator")}
+                      onClick={() => navigate("/settings?tab=simulator")}
                       className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-semibold text-[#0F172A] dark:text-white hover:bg-slate-50"
                     >
                       <Sliders className="h-3 w-3 text-[#16A34A]" /> Policy Simulator
