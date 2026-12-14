@@ -1,0 +1,7 @@
+Smoke Test Target: http://127.0.0.1:8000
+GET /health -> 200 {'status': 'healthy', 'app': 'Smart Canteen Food Waste Planner'}
+GET /ready -> 200 {'status': 'ready', 'database': True, 'model_ready': True}
+GET / (SPA) -> 200 (HTML served)
+POST /api/v1/auth/login -> 200 (role=manager)
+POST /api/v1/planner/generate (2026-12-15) -> 200 (8 items planned)
+STATUS: PASS

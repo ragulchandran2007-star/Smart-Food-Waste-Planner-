@@ -1,9 +1,11 @@
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from backend.app.api import (
@@ -157,3 +159,22 @@ app.include_router(ml_routes.router, prefix=settings.API_V1_PREFIX)
 app.include_router(planner.router, prefix=settings.API_V1_PREFIX)
 app.include_router(simulator.router, prefix=settings.API_V1_PREFIX)
 app.include_router(reports.router, prefix=settings.API_V1_PREFIX)
+
+# Serve built React SPA in production (Docker / single-service deploy)
+_DIST_CANDIDATES = [
+    Path(__file__).resolve().parents[1] / "static",
+    Path(__file__).resolve().parents[2] / "frontend" / "dist",
+]
+_SPA_DIR = next((p for p in _DIST_CANDIDATES if (p / "index.html").exists()), None)
+if _SPA_DIR is not None:
+    if (_SPA_DIR / "assets").exists():
+        app.mount("/assets", StaticFiles(directory=str(_SPA_DIR / "assets")), name="spa-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def serve_spa(full_path: str):
+        if full_path.startswith("api/") or full_path in ("health", "ready", "docs", "openapi.json"):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = _SPA_DIR / full_path
+        if full_path and candidate.is_file():
+            return FileResponse(str(candidate))
+        return FileResponse(str(_SPA_DIR / "index.html"))

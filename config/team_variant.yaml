@@ -1,0 +1,15 @@
+# Cybernaut ML-05 Team Variant Configuration
+# Update this file to apply mentor-assigned item sets & cost matrices without code changes.
+student_assignment:
+  team_id: "TODO: mentor-assigned variant"
+  student_name: "TODO: mentor-assigned variant"
+  mentor_name: "TODO: mentor-assigned variant"
+  assigned_variant: "Default 8-Item Campus Canteen Set (ML-05)"
+
+cost_matrix:
+  shortage_penalty_per_unit: 25.0
+  waste_disposal_cost_per_unit: 3.0
+  conservative_service_level: 0.50
+  balanced_service_level: 0.72
+  high_demand_service_level: 0.90
+  time_horizon_days: 30
