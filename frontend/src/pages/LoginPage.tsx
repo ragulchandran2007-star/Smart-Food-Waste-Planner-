@@ -472,7 +472,7 @@ export const LoginPage: React.FC = () => {
               ) : (
                 <div className="space-y-4">
                   <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
-                    We sent a 6-digit verification code to <strong>{otpEmail}</strong>. Please check your inbox.
+                    We sent a 6-digit verification code to <strong>{otpEmail}</strong>. Please check your inbox (and spam/junk folder).
                   </div>
                   <div className="flex justify-between gap-2" aria-label="6-digit OTP inputs">
                     {otpDigits.map((digit, i) => (
