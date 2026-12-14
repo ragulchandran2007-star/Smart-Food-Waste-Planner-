@@ -1,6 +1,10 @@
 export interface AuthUser {
   username: string;
+  email?: string | null;
+  full_name?: string | null;
   role: "manager" | "viewer";
+  auth_provider?: string;
+  email_verified?: boolean;
   is_active?: boolean;
 }
 
@@ -8,7 +12,18 @@ export interface LoginResponse {
   access_token: string;
   token_type: string;
   username: string;
+  email?: string | null;
+  full_name?: string | null;
   role: "manager" | "viewer";
+  auth_provider?: string;
+}
+
+export interface OtpRequestResponse {
+  status: string;
+  email: string;
+  expires_in_seconds: number;
+  message: string;
+  dev_otp_preview?: string;
 }
 
 export interface FoodItem {

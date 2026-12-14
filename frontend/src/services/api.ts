@@ -13,6 +13,7 @@ import type {
   ManagerOverrideRecord,
   MentorHoldoutResult,
   ModelVersion,
+  OtpRequestResponse,
   PaginatedDailyRecords,
   PredictionItem,
   PreparationPlan,
@@ -82,6 +83,19 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
 export const api = {
   login: (username: string, password: string) =>
     request<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) }),
+  register: (body: { email: string; full_name: string; password: string; role: "manager" | "viewer" }) =>
+    request<LoginResponse>("/auth/register", { method: "POST", body: JSON.stringify(body) }),
+  requestOtp: (email: string, purpose: "login" | "register" | "reset_password" = "login") =>
+    request<OtpRequestResponse>("/auth/otp/request", { method: "POST", body: JSON.stringify({ email, purpose }) }),
+  verifyOtp: (email: string, otp: string) =>
+    request<LoginResponse>("/auth/otp/verify", { method: "POST", body: JSON.stringify({ email, otp }) }),
+  setPassword: (new_password: string) =>
+    request<{ status: string; message: string }>("/auth/set-password", {
+      method: "POST",
+      body: JSON.stringify({ new_password }),
+    }),
+  googleSignIn: (body: { id_token?: string; demo_email?: string; demo_name?: string }) =>
+    request<LoginResponse>("/auth/google", { method: "POST", body: JSON.stringify(body) }),
   getMe: () => request<AuthUser>("/auth/me"),
   resetDemoData: () => request<{ status: string; message: string }>("/auth/demo-reset", { method: "POST" }),
 

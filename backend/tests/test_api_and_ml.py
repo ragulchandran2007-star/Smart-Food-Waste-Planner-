@@ -398,3 +398,42 @@ def test_all_endpoints_and_eda_coverage(client: TestClient, manager_headers: dic
     assert client.put("/api/v1/planner/assumptions", headers=manager_headers, json={"shortage_penalty_per_unit": 25.0}).status_code == 200
     assert client.get("/api/v1/simulator/history").status_code == 200
     assert client.get("/ready").status_code in (200, 503)
+
+
+def test_register_email_otp_set_password_and_google_auth(client: TestClient):
+    # 1. Register with email + create password
+    reg = client.post(
+        "/api/v1/auth/register",
+        json={"email": "chef.anita@campus.edu", "full_name": "Chef Anita", "password": "StrongPassword123", "role": "manager"},
+    )
+    assert reg.status_code == 201
+    assert reg.json()["email"] == "chef.anita@campus.edu"
+
+    # Login with email + password
+    login_res = client.post("/api/v1/auth/login", json={"username": "chef.anita@campus.edu", "password": "StrongPassword123"})
+    assert login_res.status_code == 200
+
+    # 2. Request OTP & verify
+    otp_req = client.post("/api/v1/auth/otp/request", json={"email": "otp.user@campus.edu", "purpose": "login"})
+    assert otp_req.status_code == 200
+    code = otp_req.json()["dev_otp_preview"]
+    assert len(code) == 6
+
+    bad_otp = client.post("/api/v1/auth/otp/verify", json={"email": "otp.user@campus.edu", "otp": "000000"})
+    assert bad_otp.status_code == 400
+
+    ok_otp = client.post("/api/v1/auth/otp/verify", json={"email": "otp.user@campus.edu", "otp": code})
+    assert ok_otp.status_code == 200
+    otp_headers = {"Authorization": f"Bearer {ok_otp.json()['access_token']}"}
+
+    # 3. Create password after OTP verification
+    set_pwd = client.post("/api/v1/auth/set-password", headers=otp_headers, json={"new_password": "NewOtpPassword99"})
+    assert set_pwd.status_code == 200
+    login_after_otp = client.post("/api/v1/auth/login", json={"username": "otp.user@campus.edu", "password": "NewOtpPassword99"})
+    assert login_after_otp.status_code == 200
+
+    # 4. Google Email ID sign-in (local dev mode when GOOGLE_CLIENT_ID is unset)
+    goog = client.post("/api/v1/auth/google", json={"demo_email": "canteen.lead@gmail.com", "demo_name": "Canteen Lead"})
+    assert goog.status_code == 200
+    assert goog.json()["auth_provider"] == "google"
+    assert goog.json()["email"] == "canteen.lead@gmail.com"

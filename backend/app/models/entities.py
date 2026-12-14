@@ -25,9 +25,26 @@ class User(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     username = Column(String(64), unique=True, index=True, nullable=False)
+    email = Column(String(160), unique=True, index=True, nullable=True)
+    full_name = Column(String(120), nullable=True)
     password_hash = Column(String(255), nullable=False)
     role = Column(String(32), nullable=False, default="viewer")  # manager, viewer
+    auth_provider = Column(String(32), nullable=False, default="local")  # local, google, otp
+    email_verified = Column(Boolean, nullable=False, default=False)
     is_active = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class OtpCode(Base):
+    __tablename__ = "otp_codes"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    email = Column(String(160), index=True, nullable=False)
+    code_hash = Column(String(128), nullable=False)
+    purpose = Column(String(32), nullable=False, default="login")  # login, register, reset_password
+    attempts = Column(Integer, nullable=False, default=0)
+    used = Column(Boolean, nullable=False, default=False)
+    expires_at = Column(DateTime, nullable=False)
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
 

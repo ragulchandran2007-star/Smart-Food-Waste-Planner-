@@ -26,7 +26,7 @@ import { useAuth } from "../components/AuthContext";
 import { useToast } from "../components/ToastContext";
 import { CommandPalette } from "../components/CommandPalette";
 import { LiveAmbientBackground } from "../components/LiveAmbientBackground";
-import { Card } from "../components/ui";
+import { AuthModal } from "../components/AuthModal";
 
 const NAV_ITEMS = [
   { to: "/", label: "Today's Prep Sheet", icon: ChefHat },
@@ -46,8 +46,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
-  const [username, setUsername] = useState("manager");
-  const [password, setPassword] = useState("canteen-manager-demo");
 
   const [dark, setDark] = useState<boolean>(() => {
     const saved = localStorage.getItem("canteen_theme");
@@ -56,7 +54,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   });
 
   const location = useLocation();
-  const { user, isManager, login, logout } = useAuth();
+  const { user, isManager, logout } = useAuth();
   const { addToast } = useToast();
   const currentNav = NAV_ITEMS.find((n) => n.to === location.pathname) || NAV_ITEMS[0];
 
@@ -77,16 +75,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-
-  const handleDemoLogin = async (u: string, p: string) => {
-    try {
-      await login(u, p);
-      setLoginOpen(false);
-      addToast(`Signed in as ${u}`);
-    } catch (e: unknown) {
-      addToast(e instanceof Error ? e.message : "Login failed", "error");
-    }
-  };
 
   return (
     <div className="min-h-screen flex relative text-slate-900 dark:text-slate-100 transition-colors duration-300">
@@ -226,7 +214,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 onClick={() => setLoginOpen(true)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-xs font-semibold shadow-xs"
               >
-                <LogIn className="h-3.5 w-3.5" /> Demo Login
+                <LogIn className="h-3.5 w-3.5" /> Sign In
               </button>
             )}
           </div>
@@ -264,58 +252,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} onToggleTheme={() => setDark((d) => !d)} dark={dark} />
 
-      {loginOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <Card className="max-w-sm w-full p-6">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-bold">Demo Sign In</h2>
-              <button onClick={() => setLoginOpen(false)}><X className="h-5 w-5" /></button>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              Choose a demo role. Data shown is <strong>synthetic + 2-day spot counts</strong> for Cybernaut ML-05 evaluation.
-            </p>
-            <div className="grid grid-cols-2 gap-2 mb-4">
-              <button
-                onClick={() => handleDemoLogin("manager", "canteen-manager-demo")}
-                className="px-3 py-2 rounded-lg bg-[#16A34A] text-white text-xs font-semibold"
-              >
-                One-Tap Manager
-              </button>
-              <button
-                onClick={() => handleDemoLogin("viewer", "canteen-viewer-demo")}
-                className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold"
-              >
-                One-Tap Viewer
-              </button>
-            </div>
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleDemoLogin(username, password);
-              }}
-              className="space-y-3 text-xs border-t border-slate-200 dark:border-slate-800 pt-3"
-            >
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Username"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent"
-              />
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent"
-              />
-              <button type="submit" className="w-full py-2 rounded-lg bg-slate-900 dark:bg-emerald-600 text-white font-semibold">
-                Sign In
-              </button>
-            </form>
-          </Card>
-        </div>
-      )}
+      <AuthModal open={loginOpen} onClose={() => setLoginOpen(false)} />
     </div>
   );
 };

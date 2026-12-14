@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     DEMO_MANAGER_PASSWORD: str = "canteen-manager-demo"
     DEMO_VIEWER_USER: str = "viewer"
     DEMO_VIEWER_PASSWORD: str = "canteen-viewer-demo"
+    GOOGLE_CLIENT_ID: str = ""
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "noreply@smartcanteen.local"
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
     MAX_UPLOAD_MB: int = 10
     MODELS_DIR: str = str(ROOT_DIR / "models")
