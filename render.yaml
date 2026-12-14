@@ -19,6 +19,14 @@ services:
         value: viewer
       - key: DEMO_VIEWER_PASSWORD
         value: canteen-viewer-demo
+      - key: EMAILJS_SERVICE_ID
+        sync: false
+      - key: EMAILJS_TEMPLATE_ID
+        sync: false
+      - key: EMAILJS_PUBLIC_KEY
+        sync: false
+      - key: EMAILJS_PRIVATE_KEY
+        sync: false
       - key: DATABASE_URL
         fromDatabase:
           name: smart-canteen-db

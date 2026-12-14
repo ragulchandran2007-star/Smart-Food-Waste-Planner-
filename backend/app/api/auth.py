@@ -117,8 +117,46 @@ def _hash_otp(email: str, code: str) -> str:
     return hashlib.sha256(f"{email}:{code}:{settings.JWT_SECRET_KEY}".encode("utf-8")).hexdigest()
 
 
+def _emailjs_configured() -> bool:
+    return bool(settings.EMAILJS_SERVICE_ID and settings.EMAILJS_TEMPLATE_ID and settings.EMAILJS_PUBLIC_KEY)
+
+
+def _smtp_configured() -> bool:
+    return bool(settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD)
+
+
+def _send_otp_via_emailjs(to_email: str, code: str, purpose: str) -> None:
+    payload: dict = {
+        "service_id": settings.EMAILJS_SERVICE_ID,
+        "template_id": settings.EMAILJS_TEMPLATE_ID,
+        "user_id": settings.EMAILJS_PUBLIC_KEY,
+        "template_params": {
+            "to_email": to_email,
+            "email": to_email,
+            "passcode": code,
+            "otp_code": code,
+            "purpose": purpose,
+            "time": "10 minutes",
+        },
+    }
+    if settings.EMAILJS_PRIVATE_KEY:
+        payload["accessToken"] = settings.EMAILJS_PRIVATE_KEY
+
+    resp = httpx.post(
+        "https://api.emailjs.com/api/v1.0/email/send",
+        json=payload,
+        headers={"Content-Type": "application/json"},
+        timeout=10.0,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"EmailJS returned HTTP {resp.status_code}: {resp.text}")
+
+
 def _send_otp_email(to_email: str, code: str, purpose: str) -> bool:
-    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASSWORD:
+    if _emailjs_configured():
+        _send_otp_via_emailjs(to_email, code, purpose)
+        return True
+    if not _smtp_configured():
         return False
     from_email = settings.SMTP_FROM_EMAIL
     if (not from_email or from_email == "noreply@smartcanteen.local") and "@" in settings.SMTP_USER:
@@ -242,19 +280,19 @@ def request_email_otp(payload: OtpRequest, db: Session = Depends(get_db)):
     db.add(OtpCode(email=email, code_hash=_hash_otp(email, code), purpose=payload.purpose, expires_at=expires))
     db.commit()
 
-    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASSWORD:
+    if not _emailjs_configured() and not _smtp_configured():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Email service not configured. Add SMTP_HOST, SMTP_USER, and SMTP_PASSWORD to .env to send OTP emails.",
+            detail="Email service not configured. Set EMAILJS_* (recommended for Render) or SMTP_* in .env.",
         )
 
     try:
         _send_otp_email(email, code, payload.purpose)
     except Exception as exc:
-        logger.exception("SMTP send failed for %s: %s", email, exc)
+        logger.exception("OTP email send failed for %s: %s", email, exc)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Failed to send OTP email via SMTP. Check SMTP credentials in .env.",
+            detail="Failed to send OTP email. Check your EmailJS or SMTP credentials.",
         )
 
     return {

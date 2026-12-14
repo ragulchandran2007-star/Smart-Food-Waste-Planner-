@@ -453,6 +453,40 @@ def test_register_email_otp_set_password_and_google_auth(client: TestClient, mon
     assert goog.json()["email"] == "canteen.lead@gmail.com"
     assert "sc_refresh_token" in goog.cookies
 
+
+def test_emailjs_otp_delivery_over_https(client: TestClient, monkeypatch):
+    from backend.app.api import auth as auth_mod
+
+    monkeypatch.setattr(auth_mod.settings, "EMAILJS_SERVICE_ID", "service_demo")
+    monkeypatch.setattr(auth_mod.settings, "EMAILJS_TEMPLATE_ID", "template_otp")
+    monkeypatch.setattr(auth_mod.settings, "EMAILJS_PUBLIC_KEY", "pub_key_123")
+    monkeypatch.setattr(auth_mod.settings, "EMAILJS_PRIVATE_KEY", "priv_key_456")
+    monkeypatch.setattr(auth_mod.settings, "SMTP_HOST", "")
+
+    posted = {}
+
+    class DummyResp:
+        status_code = 200
+        text = "OK"
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        posted["url"] = url
+        posted["json"] = json
+        return DummyResp()
+
+    monkeypatch.setattr(auth_mod.httpx, "post", fake_post)
+
+    res = client.post("/api/v1/auth/otp/request", json={"email": "render.user@gmail.com", "purpose": "login"})
+    assert res.status_code == 200
+    assert "dev_otp_preview" not in res.json()
+    assert posted["url"] == "https://api.emailjs.com/api/v1.0/email/send"
+    assert posted["json"]["service_id"] == "service_demo"
+    assert posted["json"]["template_id"] == "template_otp"
+    assert posted["json"]["user_id"] == "pub_key_123"
+    assert posted["json"]["accessToken"] == "priv_key_456"
+    assert posted["json"]["template_params"]["to_email"] == "render.user@gmail.com"
+    assert len(posted["json"]["template_params"]["passcode"]) == 6
+
     # 5. Refresh cookie & logout
     ref = client.post("/api/v1/auth/refresh")
     assert ref.status_code == 200
