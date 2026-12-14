@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Leaf, Mail } from "lucide-react";
+import loginHeroImg from "../assets/login-hero.jpg";
 import { api } from "../services/api";
 import { useAuth } from "../components/AuthContext";
 import { useToast } from "../components/ToastContext";
@@ -50,7 +51,6 @@ export const LoginPage: React.FC = () => {
   const [googleEmail, setGoogleEmail] = useState("");
   const [googleName, setGoogleName] = useState("");
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
-  const globeCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const { login, register, verifyOtp, googleSignIn } = useAuth();
   const { addToast } = useToast();
@@ -82,76 +82,6 @@ export const LoginPage: React.FC = () => {
     const t = setTimeout(() => setResendCooldown((c) => c - 1), 1000);
     return () => clearTimeout(t);
   }, [resendCooldown]);
-
-  // Animated 3D dotted globe on the dark left panel
-  useEffect(() => {
-    const canvas = globeCanvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    const prefersReducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    let width = (canvas.width = canvas.parentElement?.clientWidth || 600);
-    let height = (canvas.height = canvas.parentElement?.clientHeight || 700);
-
-    const dots: Array<{ lat: number; lon: number }> = [];
-    for (let i = 0; i < 420; i++) {
-      const lat = Math.acos(1 - (2 * (i + 0.5)) / 420) - Math.PI / 2;
-      const lon = Math.PI * (1 + Math.sqrt(5)) * i;
-      dots.push({ lat, lon });
-    }
-
-    let angle = 0;
-    let rafId = 0;
-
-    const onResize = () => {
-      if (!canvas.parentElement) return;
-      width = canvas.width = canvas.parentElement.clientWidth;
-      height = canvas.height = canvas.parentElement.clientHeight;
-    };
-    window.addEventListener("resize", onResize);
-
-    const draw = () => {
-      angle += 0.0035;
-      ctx.clearRect(0, 0, width, height);
-
-      const cx = width * 0.52;
-      const cy = height * 0.44;
-      const r = Math.min(width, height) * 0.36;
-
-      const glow = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r * 1.25);
-      glow.addColorStop(0, "rgba(22, 163, 74, 0.14)");
-      glow.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = glow;
-      ctx.fillRect(0, 0, width, height);
-
-      for (const d of dots) {
-        const x3d = Math.cos(d.lat) * Math.cos(d.lon + angle);
-        const y3d = Math.sin(d.lat);
-        const z3d = Math.cos(d.lat) * Math.sin(d.lon + angle);
-
-        if (z3d > -0.2) {
-          const px = cx + x3d * r;
-          const py = cy + y3d * r;
-          const depth = (z3d + 1) / 2;
-          ctx.fillStyle = depth > 0.72 ? `rgba(52, 211, 153, ${depth * 0.75})` : `rgba(148, 163, 184, ${depth * 0.45})`;
-          ctx.beginPath();
-          ctx.arc(px, py, 1.0 + depth * 1.1, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      if (!prefersReducedMotion) {
-        rafId = requestAnimationFrame(draw);
-      }
-    };
-    draw();
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      window.removeEventListener("resize", onResize);
-    };
-  }, []);
 
   useEffect(() => {
     if (mode !== "signin" || !googleClientId) return;
@@ -353,9 +283,17 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-white">
-      {/* Left Dark Hero Panel (50% desktop) */}
-      <div className="relative lg:w-1/2 min-h-[240px] lg:min-h-screen bg-[#070B14] text-white overflow-hidden flex flex-col justify-between p-8 lg:p-12">
-        <canvas ref={globeCanvasRef} className="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true" />
+      {/* Left High-Definition Hero Panel (50% desktop) */}
+      <div className="relative lg:w-1/2 min-h-[260px] lg:min-h-screen bg-[#070B14] text-white overflow-hidden flex flex-col justify-between p-8 lg:p-12">
+        <img
+          src={loginHeroImg}
+          alt="Smart Canteen Food Waste Planner zero-waste harvest illustration"
+          className="absolute inset-0 w-full h-full object-cover"
+        />
+        <div
+          className="absolute inset-0 bg-gradient-to-t from-[#070B14]/90 via-[#070B14]/35 to-[#070B14]/55 pointer-events-none"
+          aria-hidden="true"
+        />
 
         <div className="relative z-10 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -374,7 +312,7 @@ export const LoginPage: React.FC = () => {
 
         <div className="relative z-10 max-w-md pt-8 lg:pt-0">
           <div className="text-lg text-slate-300 font-medium">Welcome to</div>
-          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight mt-1">Smart Canteen Planner</h1>
+          <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight mt-1">Smart Food Waste Planner</h1>
           <p className="text-sm text-slate-400 mt-3 leading-relaxed">
             ML-05 Demand Forecasting &amp; Newsvendor Decision Analytics for zero-waste campus kitchens.
           </p>
