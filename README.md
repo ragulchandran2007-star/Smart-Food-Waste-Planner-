@@ -1,10 +1,20 @@
-# Smart Canteen Food Waste Planner (ML-05)
+# Smart Canteen Food Waste Planner
 
-![CI](https://github.com/example/smart-canteen-ml05/actions/workflows/ci.yml/badge.svg)
+A full-stack demand forecasting and kitchen preparation planning web application that helps campus canteens decide how much of each menu item to prepare—reducing food waste without causing frequent stock-outs.
 
-**Project Code:** ML-05 | **Focus:** Demand Forecasting + Decision Analytics | **Duration:** 4 Weeks
+---
 
-An intelligent campus canteen decision-support application that forecasts item-level meal demand, accounts for stock-out censoring via iterative EM imputation, recommends optimal preparation quantities via an empirical Newsvendor engine, and simulates three preparation policies under explicit waste and shortage penalty assumptions.
+## Key Features
+
+- **Preparation Sheet**: Daily cooking recommendations with low–high demand ranges, shelf-life safety caps, batch-preparation suggestions, one-tap **Accept** persistence, and plain-English explanations.
+- **Kitchen Overview**: Real-time KPIs for units prepared, sold, leftover, food waste cost, and estimated lost-sales cost across selectable date ranges.
+- **Food Inventory & Daily Sales Log**: Menu item management, daily prepared/sold/leftover logging (`Prepared = Sold + Leftover + Other Disposal`), CSV import with preview & duplicate skipping, and CSV export.
+- **Local ML Demand Forecasting**: Compares baselines (historical average, rolling average, day-of-week) and tree models (Random Forest, HistGradientBoosting) with sell-out adjustment and prediction ranges—100% local, no paid external AI APIs.
+- **Policy Simulator (in Settings)**: Compares **Conservative (Less Waste)**, **Balanced (Best Overall Cost)**, and **High-Demand (Fewer Stock-Outs)** policies under configurable shortage penalties and disposal costs.
+- **Events & Holidays Calendar**: Track campus events, exam days, holidays, and closure days so forecasts adjust automatically.
+- **Forecast Accuracy & Data Health**: Dish-by-dish error metrics, day-of-week baseline comparison, record balance checks, and optional technical details.
+- **Waste & Sales Reports**: Daily, weekly, monthly, wastage, lost-sales, override, and simulation reports exportable to **CSV** and **PDF**.
+- **Multi-Tenant Accounts & Security**: Separate isolated workspace (`organization_id`) per email signup, **Password**, **Email OTP** (EmailJS / SMTP), and **Google Sign-In**, plus **Account Settings** (Log Out & Delete Account), rate limiting, and `HttpOnly` refresh cookies.
 
 ---
 
@@ -12,61 +22,88 @@ An intelligent campus canteen decision-support application that forecasts item-l
 
 ```mermaid
 flowchart LR
-  UI["React 18 + TypeScript + Vite SPA<br/>(Prep Sheet, What-If, Forecast, EDA)"] -->|"/api/v1/* (JWT + JSON)"| API["FastAPI + Gunicorn/Uvicorn<br/>(Auth, Rate Limit, Cache, /ready)"]
-  API --> ML["Scikit-learn & SciPy Engine<br/>(EM Censoring, Rolling-Origin CV, Conformal Newsvendor)"]
-  API --> DB[("PostgreSQL / MySQL 8 / SQLite<br/>(Alembic Migrations + 14 Tables)")]
-  ML -->|"Joblib"| ART["Persisted Model Bundles"]
+  UI["React 18 + TypeScript + Vite SPA<br/>(Tailwind CSS, Recharts, Dark/Light Mode)"] -->|"/api/v1/* (JWT + HttpOnly Refresh)"| API["FastAPI + Uvicorn + GZip<br/>(Auth, Multi-Tenancy, Rate Limit, /health, /ready)"]
+  API --> ML["scikit-learn & SciPy Engine<br/>(Sell-Out Adjustment, Cost-Balanced Optimizer)"]
+  API --> DB[("PostgreSQL / MySQL 8 / SQLite<br/>(SQLAlchemy + Alembic Migrations)")]
+  ML -->|"Joblib"| ART["Per-Organization Model Artifacts"]
 ```
+
+---
+
+## Tech Stack
+
+- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Recharts, Lucide React
+- **Backend**: Python, FastAPI, Pydantic, SQLAlchemy, Alembic, ReportLab
+- **Machine Learning**: pandas, NumPy, scikit-learn, SciPy, Joblib
+- **Database**: SQLite (local development default), PostgreSQL (`psycopg[binary]`), MySQL 8 (`PyMySQL`)
+- **Testing**: Pytest, Hypothesis, Vitest, React Testing Library
 
 ---
 
 ## Quick Start
 
-### 1. One-Command Docker Run (App + Postgres)
+### 1. Docker (App + PostgreSQL)
 ```bash
 docker compose up --build
 ```
 Open `http://localhost:8000`.
 
-### 2. Local Development Run
+### 2. Local Development
+
+**Backend**
 ```powershell
-# Backend
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 copy .env.example .env
 alembic upgrade head
 uvicorn backend.app.main:app --reload --port 8000
+```
 
-# Frontend (in a second terminal)
+**Create First Manager Account (Optional CLI)**
+```powershell
+.\.venv\Scripts\python.exe -m scripts.create_admin --email manager@campus.edu --name "Canteen Manager" --password "StrongPassword123"
+```
+
+**Frontend (in a second terminal)**
+```powershell
 cd frontend
 npm ci
 npm run dev
 ```
-Open `http://localhost:5173`. Demo credentials (seeded from `.env`):
-- **Manager:** `manager` / `canteen-manager-demo` (full read/write, override, retrain, import)
-- **Viewer:** `viewer` / `canteen-viewer-demo` (read-only)
+Open `http://localhost:5173`.
 
-### 3. Automated Tests & Verification
-```powershell
-# Backend tests + >=85% coverage gate (Pytest + Hypothesis)
-.\.venv\Scripts\python.exe -m pytest -v --cov=backend/app --cov-fail-under=85 backend\tests
-
-# Frontend unit/component tests & production build
-cd frontend; npm test; npm run build
-
-# Lint & Production Smoke Test
-.\.venv\Scripts\ruff.exe check backend scripts --select E9,F63,F7,F82
-.\.venv\Scripts\python.exe -m scripts.smoke_test http://127.0.0.1:8000
-```
+---
 
 ## Environment Variables (`.env.example`)
-- `DATABASE_URL`: `sqlite:///./smart_canteen.db` (dev) or `postgresql+psycopg://...` / `mysql+pymysql://...`
-- `JWT_SECRET_KEY`: HMAC secret for JWT auth
-- `DEMO_MANAGER_USER` / `DEMO_MANAGER_PASSWORD` / `DEMO_VIEWER_USER` / `DEMO_VIEWER_PASSWORD`
-- `CORS_ORIGINS`: Allowed frontend origins
+
+| Variable | Description |
+|---|---|
+| `APP_ENV` | `development` or `production` |
+| `DEMO_MODE` | `true` for local demo seeding; must be `false` in production |
+| `DATABASE_URL` | `sqlite:///./smart_canteen.db` (dev) or `postgresql+psycopg://...` / `mysql+pymysql://...` |
+| `JWT_SECRET_KEY` | Strong 32+ character secret required in production |
+| `CORS_ORIGINS` | Comma-separated allowed frontend origins |
+| `GOOGLE_CLIENT_ID` | Google OAuth 2.0 Web Client ID (optional) |
+| `EMAILJS_*` / `SMTP_*` | Email OTP delivery credentials |
+
+---
+
+## Automated Tests & Build
+
+```powershell
+# Backend test suite (49 tests)
+.\.venv\Scripts\python.exe -m pytest -v backend\tests
+
+# Frontend unit tests & production build
+cd frontend
+npm test
+npm run build
+```
+
+---
 
 ## Known Limitations
-- Primary dataset consists of 54 days of seeded synthetic demand (`data_source='synthetic'`) plus 2 days of observed spot counts (`data_source='observed_spot'`), clearly labelled throughout the UI.
-- With ~4–5 calibration samples per item in the validation window, empirical 80% conformal interval coverage on the holdout split was `68.75%` for the selected baseline; multi-month live POS logs will tighten calibration.
-- No automated food-safety judgments are made (`NFR-01` enforces static shelf-life caps only).
+
+- Sample datasets use `data_source='synthetic'` and observed spot counts use `data_source='observed_spot'`, clearly labelled in the UI. Live multi-week canteen sales history improves forecast calibration.
+- Shelf-life caps and batch-preparation suggestions are planning aids based on configured item shelf-life hours and do not replace local food-safety regulations or kitchen inspections.
