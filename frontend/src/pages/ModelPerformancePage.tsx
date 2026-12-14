@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Cpu, Play, CheckCircle2, Terminal, Upload } from "lucide-react";
+import { Cpu, Play, CheckCircle2, Terminal, Upload, ChevronDown, ChevronUp } from "lucide-react";
 import { api } from "../services/api";
 import type { CensoringComparisonRow, DataHonestyStatus, MentorHoldoutResult, ModelVersion } from "../types";
 import { useToast } from "../components/ToastContext";
@@ -14,6 +14,7 @@ export const ModelPerformancePage: React.FC = () => {
   const [holdoutScore, setHoldoutScore] = useState<MentorHoldoutResult | null>(null);
   const [training, setTraining] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [loading, setLoading] = useState(true);
   const { addToast } = useToast();
   const { isManager } = useAuth();
@@ -125,17 +126,29 @@ export const ModelPerformancePage: React.FC = () => {
           />
           <button
             type="button"
-            onClick={() => document.getElementById("holdout-csv-input")?.click()}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+            onClick={() => setShowAdvanced((s) => !s)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
           >
-            <Upload className="h-4 w-4 text-[#16A34A]" /> Score Holdout CSV
+            {showAdvanced ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            {showAdvanced ? "Hide Technical Details" : "Show Technical Details"}
           </button>
-          <button
-            onClick={() => setShowLogs((s) => !s)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
-          >
-            <Terminal className="h-4 w-4" /> {showLogs ? "Hide Logs" : "Training Logs"}
-          </button>
+          {showAdvanced && (
+            <>
+              <button
+                type="button"
+                onClick={() => document.getElementById("holdout-csv-input")?.click()}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                <Upload className="h-4 w-4 text-[#16A34A]" /> Score Holdout CSV
+              </button>
+              <button
+                onClick={() => setShowLogs((s) => !s)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
+              >
+                <Terminal className="h-4 w-4" /> {showLogs ? "Hide Logs" : "Training Logs"}
+              </button>
+            </>
+          )}
           <button
             onClick={handleTrain}
             disabled={training}
@@ -170,7 +183,7 @@ export const ModelPerformancePage: React.FC = () => {
               </Badge>
             </Card>
           )}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card className="p-4">
               <div className="text-xs text-[#64748B]">Best Forecast Method</div>
               <div className="text-lg font-bold text-[#16A34A] mt-1">{active.model_name}</div>
@@ -179,30 +192,16 @@ export const ModelPerformancePage: React.FC = () => {
             <Card className="p-4">
               <div className="text-xs text-[#64748B]">Average Error (Plates Off)</div>
               <div className="text-lg font-bold mt-1">±{selectedHoldout?.mae} plates ({selectedHoldout?.wape}%)</div>
-              <div className="text-xs text-[#64748B]">RMSE: {selectedHoldout?.rmse}</div>
+              <div className="text-xs text-[#64748B]">Compared against past sales</div>
             </Card>
             <Card className="p-4">
               <div className="text-xs text-[#64748B]">Range Hit Rate</div>
               <div className="text-lg font-bold mt-1">{selectedHoldout?.interval_coverage ?? "-"}%</div>
               <div className="text-xs text-[#64748B]">Fell inside low–high range</div>
             </Card>
-            <Card className="p-4">
-              <div className="text-xs text-[#64748B]">Sell-Out Adjustment</div>
-              <div className="text-sm font-bold mt-1">
-                {active.censoring_strategy === "em_censored_imputation" ? "Enabled (Early Sell-Outs)" : active.censoring_strategy}
-              </div>
-              <div className="text-xs text-[#64748B]">Refitted on latest history: {hp.refit_on_train_val ? "Yes" : "No"}</div>
-            </Card>
-            <Card className="p-4">
-              <div className="text-xs text-[#64748B]">Records Checked</div>
-              <div className="text-lg font-bold mt-1">{active.training_rows + active.validation_rows + active.holdout_rows}</div>
-              <div className="text-xs text-[#64748B]">
-                {active.training_rows} train · {active.validation_rows} val · {active.holdout_rows} test
-              </div>
-            </Card>
           </div>
 
-          {showLogs && (
+          {showAdvanced && showLogs && (
             <pre className="bg-[#0F172A] text-emerald-300 text-xs p-4 rounded-xl overflow-x-auto font-mono leading-relaxed">
               {active.training_log}
             </pre>
@@ -246,102 +245,21 @@ export const ModelPerformancePage: React.FC = () => {
             </Card>
           )}
 
-          {/* Censoring Strategy Comparison vs Hidden Ground Truth */}
-          <Card className="overflow-hidden">
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-semibold">Censoring Strategy Comparison (Against Hidden Synthetic Ground Truth)</h3>
-                <p className="text-xs text-[#64748B]">Ground truth is used only for censoring method validation, never as a feature.</p>
-              </div>
-              <Badge variant="emerald">EM Selected</Badge>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
-                  <tr>
-                    <th className="px-4 py-3 text-left">Strategy</th>
-                    <th className="px-4 py-3 text-right">Censored MAE</th>
-                    <th className="px-4 py-3 text-right">Censored Bias</th>
-                    <th className="px-4 py-3 text-right">Holdout True MAE</th>
-                    <th className="px-4 py-3 text-right">Holdout True Bias</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {censoringRows.map((r) => (
-                    <tr key={r.strategy} className={r.strategy === "em_censored_imputation" ? "bg-emerald-50/40 dark:bg-emerald-950/20" : ""}>
-                      <td className="px-4 py-2.5 font-mono text-xs font-semibold">{r.strategy}</td>
-                      <td className="px-4 py-2.5 text-right">{r.censored_mae_vs_true}</td>
-                      <td className="px-4 py-2.5 text-right">{r.censored_bias_vs_true}</td>
-                      <td className="px-4 py-2.5 text-right font-bold">{r.holdout_true_mae}</td>
-                      <td className="px-4 py-2.5 text-right">{r.holdout_true_bias}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-
-          {/* Holdout + Rolling Origin CV */}
+          {/* Essential: Dish-by-Dish Accuracy */}
           <Card className="overflow-hidden">
             <div className="p-4 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-sm font-semibold">Baseline vs. Candidate Comparison (Holdout &amp; 4-Fold Time-Split CV)</h3>
+              <h3 className="text-sm font-semibold">Dish-by-Dish Forecast Accuracy</h3>
+              <p className="text-xs text-[#64748B]">How close our forecast was to actual sales for each dish.</p>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
                   <tr>
-                    <th className="px-4 py-3 text-left">Candidate</th>
-                    <th className="px-4 py-3 text-right">CV MAE (Mean ± SD)</th>
-                    <th className="px-4 py-3 text-right">Holdout MAE</th>
-                    <th className="px-4 py-3 text-right">Holdout WAPE</th>
-                    <th className="px-4 py-3 text-right">Bias</th>
-                    <th className="px-4 py-3 text-left">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {holdoutMetrics.map((m) => {
-                    const cv = roCv[m.candidate_name];
-                    return (
-                      <tr key={m.id} className={m.is_selected ? "bg-emerald-50/50 dark:bg-emerald-950/20" : ""}>
-                        <td className="px-4 py-2.5 font-semibold">{m.candidate_name}</td>
-                        <td className="px-4 py-2.5 text-right font-mono text-xs">
-                          {cv ? `${cv.cv_mae_mean} ± ${cv.cv_mae_std}` : "-"}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-bold">{m.mae}</td>
-                        <td className="px-4 py-2.5 text-right">{m.wape}%</td>
-                        <td className="px-4 py-2.5 text-right">{m.bias}</td>
-                        <td className="px-4 py-2.5">
-                          {m.is_selected ? (
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#16A34A]">
-                              <CheckCircle2 className="h-3.5 w-3.5" /> Selected
-                            </span>
-                          ) : (
-                            <span className="text-xs text-[#64748B]">Evaluated</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-
-          {/* Per-item holdout errors */}
-          <Card className="overflow-hidden">
-            <div className="p-4 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-sm font-semibold">Per-Item Holdout Errors & Empirical Coverage</h3>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
-                  <tr>
-                    <th className="px-4 py-3 text-left">Item</th>
-                    <th className="px-4 py-3 text-right">Obs</th>
-                    <th className="px-4 py-3 text-right">MAE</th>
-                    <th className="px-4 py-3 text-right">WAPE</th>
-                    <th className="px-4 py-3 text-right">Bias</th>
-                    <th className="px-4 py-3 text-right">Coverage</th>
+                    <th className="px-4 py-3 text-left">Dish</th>
+                    <th className="px-4 py-3 text-right">Days Checked</th>
+                    <th className="px-4 py-3 text-right">Avg Error (Plates)</th>
+                    <th className="px-4 py-3 text-right">Error %</th>
+                    <th className="px-4 py-3 text-right">Range Hit Rate</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -349,9 +267,8 @@ export const ModelPerformancePage: React.FC = () => {
                     <tr key={code}>
                       <td className="px-4 py-2.5 font-medium">{m.item_name} <span className="text-xs text-[#64748B]">({code})</span></td>
                       <td className="px-4 py-2.5 text-right">{m.n_obs}</td>
-                      <td className="px-4 py-2.5 text-right">{m.mae}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold">±{m.mae}</td>
                       <td className="px-4 py-2.5 text-right">{m.wape}%</td>
-                      <td className="px-4 py-2.5 text-right">{m.bias}</td>
                       <td className="px-4 py-2.5 text-right">{m.interval_coverage ?? "-"}%</td>
                     </tr>
                   ))}
@@ -359,10 +276,108 @@ export const ModelPerformancePage: React.FC = () => {
               </table>
             </div>
           </Card>
+
+          {showAdvanced && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Card className="p-4">
+                  <div className="text-xs text-[#64748B]">Sell-Out Adjustment</div>
+                  <div className="text-sm font-bold mt-1">{active.censoring_strategy}</div>
+                  <div className="text-xs text-[#64748B]">Refitted on Train+Val: {hp.refit_on_train_val ? "Yes" : "No"}</div>
+                </Card>
+                <Card className="p-4">
+                  <div className="text-xs text-[#64748B]">Split Rows</div>
+                  <div className="text-lg font-bold mt-1">{active.training_rows} / {active.validation_rows} / {active.holdout_rows}</div>
+                  <div className="text-xs text-[#64748B]">Train / Val / Holdout</div>
+                </Card>
+              </div>
+
+              {/* Censoring Strategy Comparison vs Hidden Ground Truth */}
+              <Card className="overflow-hidden">
+                <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold">Censoring Strategy Comparison (Against Hidden Synthetic Ground Truth)</h3>
+                    <p className="text-xs text-[#64748B]">Ground truth is used only for censoring method validation, never as a feature.</p>
+                  </div>
+                  <Badge variant="emerald">EM Selected</Badge>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
+                      <tr>
+                        <th className="px-4 py-3 text-left">Strategy</th>
+                        <th className="px-4 py-3 text-right">Censored MAE</th>
+                        <th className="px-4 py-3 text-right">Censored Bias</th>
+                        <th className="px-4 py-3 text-right">Holdout True MAE</th>
+                        <th className="px-4 py-3 text-right">Holdout True Bias</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {censoringRows.map((r) => (
+                        <tr key={r.strategy} className={r.strategy === "em_censored_imputation" ? "bg-emerald-50/40 dark:bg-emerald-950/20" : ""}>
+                          <td className="px-4 py-2.5 font-mono text-xs font-semibold">{r.strategy}</td>
+                          <td className="px-4 py-2.5 text-right">{r.censored_mae_vs_true}</td>
+                          <td className="px-4 py-2.5 text-right">{r.censored_bias_vs_true}</td>
+                          <td className="px-4 py-2.5 text-right font-bold">{r.holdout_true_mae}</td>
+                          <td className="px-4 py-2.5 text-right">{r.holdout_true_bias}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+
+              {/* Holdout + Rolling Origin CV */}
+              <Card className="overflow-hidden">
+                <div className="p-4 border-b border-slate-200 dark:border-slate-800">
+                  <h3 className="text-sm font-semibold">Baseline vs. Candidate Comparison (Holdout &amp; 4-Fold Time-Split CV)</h3>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
+                      <tr>
+                        <th className="px-4 py-3 text-left">Candidate</th>
+                        <th className="px-4 py-3 text-right">CV MAE (Mean ± SD)</th>
+                        <th className="px-4 py-3 text-right">Holdout MAE</th>
+                        <th className="px-4 py-3 text-right">Holdout WAPE</th>
+                        <th className="px-4 py-3 text-right">Bias</th>
+                        <th className="px-4 py-3 text-left">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {holdoutMetrics.map((m) => {
+                        const cv = roCv[m.candidate_name];
+                        return (
+                          <tr key={m.id} className={m.is_selected ? "bg-emerald-50/50 dark:bg-emerald-950/20" : ""}>
+                            <td className="px-4 py-2.5 font-semibold">{m.candidate_name}</td>
+                            <td className="px-4 py-2.5 text-right font-mono text-xs">
+                              {cv ? `${cv.cv_mae_mean} ± ${cv.cv_mae_std}` : "-"}
+                            </td>
+                            <td className="px-4 py-2.5 text-right font-bold">{m.mae}</td>
+                            <td className="px-4 py-2.5 text-right">{m.wape}%</td>
+                            <td className="px-4 py-2.5 text-right">{m.bias}</td>
+                            <td className="px-4 py-2.5">
+                              {m.is_selected ? (
+                                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#16A34A]">
+                                  <CheckCircle2 className="h-3.5 w-3.5" /> Selected
+                                </span>
+                              ) : (
+                                <span className="text-xs text-[#64748B]">Evaluated</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </>
+          )}
         </>
       )}
 
-      {history.length > 0 && (
+      {showAdvanced && history.length > 0 && (
         <Card className="p-4">
           <h3 className="text-sm font-semibold mb-2">Model Training History</h3>
           <div className="space-y-1.5 text-xs">
