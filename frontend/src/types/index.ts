@@ -23,7 +23,6 @@ export interface OtpRequestResponse {
   email: string;
   expires_in_seconds: number;
   message: string;
-  dev_otp_preview?: string;
 }
 
 export interface FoodItem {

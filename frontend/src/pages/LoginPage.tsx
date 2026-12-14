@@ -34,7 +34,6 @@ export const LoginPage: React.FC = () => {
   const [otpSent, setOtpSent] = useState(false);
   const [otpDigits, setOtpDigits] = useState<string[]>(["", "", "", "", "", ""]);
   const [resendCooldown, setResendCooldown] = useState(0);
-  const [devOtpPreview, setDevOtpPreview] = useState<string | null>(null);
   const [showSetPwd, setShowSetPwd] = useState(false);
   const [newPasswordAfterOtp, setNewPasswordAfterOtp] = useState("");
   const otpInputsRef = useRef<Array<HTMLInputElement | null>>([]);
@@ -205,7 +204,6 @@ export const LoginPage: React.FC = () => {
       setOtpSent(true);
       setOtpDigits(["", "", "", "", "", ""]);
       setResendCooldown(45);
-      setDevOtpPreview(res.dev_otp_preview || null);
       addToast(res.message);
       setTimeout(() => otpInputsRef.current[0]?.focus(), 50);
     } catch (err: unknown) {
@@ -591,11 +589,9 @@ export const LoginPage: React.FC = () => {
                 </form>
               ) : (
                 <div className="space-y-4">
-                  {devOtpPreview && (
-                    <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                      Local Dev OTP Preview (SMTP unset): <strong className="font-mono text-sm">{devOtpPreview}</strong>
-                    </div>
-                  )}
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                    We sent a 6-digit verification code to <strong>{otpEmail}</strong>. Please check your inbox.
+                  </div>
                   <div className="flex justify-between gap-2" aria-label="6-digit OTP inputs">
                     {otpDigits.map((digit, i) => (
                       <input

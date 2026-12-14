@@ -234,26 +234,27 @@ def request_email_otp(payload: OtpRequest, db: Session = Depends(get_db)):
     db.add(OtpCode(email=email, code_hash=_hash_otp(email, code), purpose=payload.purpose, expires_at=expires))
     db.commit()
 
-    sent_via_smtp = False
-    try:
-        sent_via_smtp = _send_otp_email(email, code, payload.purpose)
-    except Exception as exc:
-        logger.warning("SMTP send failed for %s: %s", email, exc)
+    if not settings.SMTP_HOST or not settings.SMTP_USER or not settings.SMTP_PASSWORD:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Email service not configured. Add SMTP_HOST, SMTP_USER, and SMTP_PASSWORD to .env to send OTP emails.",
+        )
 
-    resp = {
-        "status": "sent" if sent_via_smtp else "dev_preview",
+    try:
+        _send_otp_email(email, code, payload.purpose)
+    except Exception as exc:
+        logger.exception("SMTP send failed for %s: %s", email, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Failed to send OTP email via SMTP. Check SMTP credentials in .env.",
+        )
+
+    return {
+        "status": "sent",
         "email": email,
         "expires_in_seconds": 600,
-        "message": (
-            f"A 6-digit verification code was sent to {email}."
-            if sent_via_smtp
-            else "SMTP not configured: using local development OTP preview."
-        ),
+        "message": f"A 6-digit verification code was sent to {email}. Check your inbox.",
     }
-    if not sent_via_smtp and (settings.APP_ENV == "development" or settings.DEBUG):
-        logger.info("DEV OTP for %s: %s", email, code)
-        resp["dev_otp_preview"] = code
-    return resp
 
 
 @router.post("/otp/verify", response_model=TokenResponse)

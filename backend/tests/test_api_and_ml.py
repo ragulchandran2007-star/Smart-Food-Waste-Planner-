@@ -400,7 +400,7 @@ def test_all_endpoints_and_eda_coverage(client: TestClient, manager_headers: dic
     assert client.get("/ready").status_code in (200, 503)
 
 
-def test_register_email_otp_set_password_and_google_auth(client: TestClient):
+def test_register_email_otp_set_password_and_google_auth(client: TestClient, monkeypatch):
     # 1. Register with email + create password
     reg = client.post(
         "/api/v1/auth/register",
@@ -413,10 +413,24 @@ def test_register_email_otp_set_password_and_google_auth(client: TestClient):
     login_res = client.post("/api/v1/auth/login", json={"username": "chef.anita@campus.edu", "password": "StrongPassword123"})
     assert login_res.status_code == 200
 
-    # 2. Request OTP & verify
+    # 2. Request OTP (mock SMTP delivery and verify OTP is NEVER returned in API response)
+    captured = {}
+    from backend.app.api import auth as auth_mod
+    monkeypatch.setattr(auth_mod.settings, "SMTP_HOST", "smtp.gmail.com")
+    monkeypatch.setattr(auth_mod.settings, "SMTP_USER", "noreply@campus.edu")
+    monkeypatch.setattr(auth_mod.settings, "SMTP_PASSWORD", "app-password")
+
+    def fake_send(to_email: str, code: str, purpose: str) -> bool:
+        captured["to"] = to_email
+        captured["code"] = code
+        return True
+
+    monkeypatch.setattr(auth_mod, "_send_otp_email", fake_send)
+
     otp_req = client.post("/api/v1/auth/otp/request", json={"email": "otp.user@campus.edu", "purpose": "login"})
     assert otp_req.status_code == 200
-    code = otp_req.json()["dev_otp_preview"]
+    assert "dev_otp_preview" not in otp_req.json()
+    code = captured["code"]
     assert len(code) == 6
 
     bad_otp = client.post("/api/v1/auth/otp/verify", json={"email": "otp.user@campus.edu", "otp": "000000"})
