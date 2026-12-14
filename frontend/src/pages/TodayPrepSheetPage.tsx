@@ -95,9 +95,18 @@ export const TodayPrepSheetPage: React.FC = () => {
     }
   };
 
-  const handleOneTapAccept = (plan: PreparationPlan) => {
+  const handleOneTapAccept = async (plan: PreparationPlan) => {
     setAcceptedIds((prev) => ({ ...prev, [plan.id]: true }));
-    addToast(`Accepted ${plan.final_qty} units for ${plan.item_name}`);
+    setPlans((cur) => cur.map((p) => (p.id === plan.id ? { ...p, is_accepted: true } : p)));
+    try {
+      const updated = await api.acceptPlan(plan.id);
+      setPlans((cur) => cur.map((p) => (p.id === plan.id ? { ...p, ...updated, is_accepted: true } : p)));
+      addToast(`Accepted ${plan.final_qty} units for ${plan.item_name}`);
+    } catch (err: unknown) {
+      setAcceptedIds((prev) => ({ ...prev, [plan.id]: false }));
+      setPlans((cur) => cur.map((p) => (p.id === plan.id ? { ...p, is_accepted: false } : p)));
+      addToast(err instanceof Error ? err.message : "Failed to save acceptance", "error");
+    }
   };
 
   const submitOverride = async (e: React.FormEvent) => {
@@ -333,7 +342,7 @@ export const TodayPrepSheetPage: React.FC = () => {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {visiblePlans.map((p) => {
-            const isAccepted = Boolean(acceptedIds[p.id]);
+            const isAccepted = Boolean(p.is_accepted || acceptedIds[p.id]);
             const twoBatch = p.explanation.includes("two batches");
             const highRisk = p.censoring_warning || p.expected_shortage >= 3;
 

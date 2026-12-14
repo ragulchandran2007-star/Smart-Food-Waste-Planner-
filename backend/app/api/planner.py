@@ -52,6 +52,7 @@ def _plan_to_out(plan: PreparationPlan, item: FoodItem, pred: Optional[Predictio
         recommended_qty=plan.recommended_qty,
         final_qty=plan.final_qty,
         is_overridden=plan.is_overridden,
+        is_accepted=bool(plan.is_accepted),
         expected_leftover=plan.expected_leftover,
         expected_shortage=plan.expected_shortage,
         expected_waste_cost=plan.expected_waste_cost,
@@ -248,6 +249,7 @@ def override_preparation_plan(
 
     plan.final_qty = payload.final_qty
     plan.is_overridden = True
+    plan.is_accepted = True
     plan.expected_leftover = exp["expected_leftover"]
     plan.expected_shortage = exp["expected_shortage"]
     plan.expected_waste_cost = exp["expected_waste_cost"]
@@ -260,6 +262,33 @@ def override_preparation_plan(
         "PreparationPlan",
         plan.id,
         f"Overrode {item.name} on {plan.plan_date}: {plan.recommended_qty} -> {payload.final_qty}. Reason: {payload.reason}",
+        actor=manager.username,
+        organization_id=org_id,
+    )
+    db.commit()
+    db.refresh(plan)
+    pred = db.query(Prediction).filter(Prediction.id == plan.prediction_id).first() if plan.prediction_id else None
+    return _plan_to_out(plan, item, pred)
+
+
+@router.post("/plans/{plan_id}/accept", response_model=PreparationPlanOut)
+def accept_preparation_plan(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    manager: User = Depends(require_manager),
+):
+    org_id = manager.organization_id
+    plan = db.query(PreparationPlan).filter(PreparationPlan.id == plan_id, PreparationPlan.organization_id == org_id).first()
+    if not plan:
+        raise HTTPException(status_code=404, detail="Preparation plan not found.")
+    item = db.query(FoodItem).filter(FoodItem.id == plan.item_id, FoodItem.organization_id == org_id).first()
+    plan.is_accepted = True
+    log_audit(
+        db,
+        "ACCEPT_PLAN",
+        "PreparationPlan",
+        plan.id,
+        f"Accepted {plan.final_qty} units for {item.name if item else plan.item_id} on {plan.plan_date}.",
         actor=manager.username,
         organization_id=org_id,
     )

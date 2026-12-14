@@ -25,6 +25,7 @@ import type {
 
 const API_BASE = "/api/v1";
 let inMemoryAccessToken: string | null = null;
+let inflightRefresh: Promise<string | null> | null = null;
 
 export function getAuthToken(): string | null {
   return inMemoryAccessToken;
@@ -32,6 +33,31 @@ export function getAuthToken(): string | null {
 
 export function setAuthToken(token: string | null): void {
   inMemoryAccessToken = token;
+}
+
+async function trySilentRefresh(): Promise<string | null> {
+  if (inflightRefresh) return inflightRefresh;
+  inflightRefresh = (async () => {
+    try {
+      const r = await fetch(`${API_BASE}/auth/refresh`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!r.ok) return null;
+      const data = (await r.json()) as LoginResponse;
+      if (data?.access_token) {
+        setAuthToken(data.access_token);
+        return data.access_token;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+  return inflightRefresh;
 }
 
 export function getNextServiceDate(): string {
@@ -46,7 +72,7 @@ export function getNextServiceDate(): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-async function request<T>(path: string, options?: RequestInit): Promise<T> {
+async function request<T>(path: string, options?: RequestInit, retried = false): Promise<T> {
   const token = getAuthToken();
   const headers: Record<string, string> = {
     ...(options?.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
@@ -63,6 +89,13 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
       ...(options?.headers as Record<string, string> | undefined),
     },
   });
+
+  if (res.status === 401 && !retried && !path.startsWith("/auth/")) {
+    const newToken = await trySilentRefresh();
+    if (newToken) {
+      return request<T>(path, options, true);
+    }
+  }
 
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;
@@ -185,6 +218,8 @@ export const api = {
     request<PreparationPlan[]>(`/planner/plans${planDate ? `?plan_date=${planDate}` : ""}`),
   overridePlan: (planId: number, body: { final_qty: number; reason: string; manager_name?: string }) =>
     request<PreparationPlan>(`/planner/plans/${planId}/override`, { method: "POST", body: JSON.stringify(body) }),
+  acceptPlan: (planId: number) =>
+    request<PreparationPlan>(`/planner/plans/${planId}/accept`, { method: "POST" }),
   listOverrides: () => request<ManagerOverrideRecord[]>("/planner/overrides"),
 
   getAssumptions: () => request<CostAssumption>("/planner/assumptions"),

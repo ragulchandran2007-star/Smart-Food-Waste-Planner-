@@ -106,3 +106,27 @@ def test_ready_reports_not_ready_when_model_file_missing(client: TestClient, man
         assert ready.json()["model_ready"] is False
     finally:
         artifact.write_bytes(backup)
+
+
+def test_accept_plan_persists_in_database(client: TestClient, manager_headers: dict):
+    from datetime import date, timedelta
+
+    plan_date = (date.today() + timedelta(days=1)).isoformat()
+    gen = client.post(
+        "/api/v1/planner/generate",
+        headers=manager_headers,
+        json={"plan_date": plan_date, "policy_name": "Balanced"},
+    )
+    assert gen.status_code == 200
+    plans = gen.json()
+    assert len(plans) >= 1
+    target = next(p for p in plans if not p["is_overridden"])
+    assert target["is_accepted"] is False
+
+    acc = client.post(f"/api/v1/planner/plans/{target['id']}/accept", headers=manager_headers)
+    assert acc.status_code == 200
+    assert acc.json()["is_accepted"] is True
+
+    listed = client.get(f"/api/v1/planner/plans?plan_date={plan_date}", headers=manager_headers).json()
+    matched = [p for p in listed if p["id"] == target["id"]][0]
+    assert matched["is_accepted"] is True

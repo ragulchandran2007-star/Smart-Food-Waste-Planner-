@@ -265,6 +265,7 @@ class PreparationPlan(Base):
     recommended_qty = Column(Integer, nullable=False)
     final_qty = Column(Integer, nullable=False)
     is_overridden = Column(Boolean, nullable=False, default=False)
+    is_accepted = Column(Boolean, nullable=False, default=False)
     expected_leftover = Column(Float, nullable=False)
     expected_shortage = Column(Float, nullable=False)
     expected_waste_cost = Column(Float, nullable=False)

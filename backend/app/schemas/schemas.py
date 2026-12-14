@@ -240,6 +240,7 @@ class PreparationPlanOut(BaseModel):
     recommended_qty: int
     final_qty: int
     is_overridden: bool
+    is_accepted: bool = False
     expected_leftover: float
     expected_shortage: float
     expected_waste_cost: float

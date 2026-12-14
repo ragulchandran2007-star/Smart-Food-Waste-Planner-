@@ -214,6 +214,7 @@ export interface PreparationPlan {
   recommended_qty: number;
   final_qty: number;
   is_overridden: boolean;
+  is_accepted?: boolean;
   expected_leftover: number;
   expected_shortage: number;
   expected_waste_cost: number;
