@@ -56,7 +56,22 @@ export const LoginPage: React.FC = () => {
   const { addToast } = useToast();
   const navigate = useNavigate();
 
-  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
+  const [googleClientId, setGoogleClientId] = useState<string>(
+    (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ""
+  );
+  const [gsiReady, setGsiReady] = useState(false);
+
+  useEffect(() => {
+    if (googleClientId) return;
+    fetch("/api/v1/auth/config")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.google_client_id) {
+          setGoogleClientId(data.google_client_id);
+        }
+      })
+      .catch(() => {});
+  }, [googleClientId]);
 
   useEffect(() => {
     setFormError(null);
@@ -161,8 +176,10 @@ export const LoginPage: React.FC = () => {
         window.google.accounts.id.renderButton(googleBtnRef.current, {
           theme: "outline",
           size: "large",
+          text: "continue_with",
           width: 380,
         });
+        setGsiReady(true);
       }
     };
 
@@ -449,7 +466,14 @@ export const LoginPage: React.FC = () => {
 
               <div className="space-y-3">
                 {googleClientId ? (
-                  <div ref={googleBtnRef} className="flex justify-center" />
+                  <div className="space-y-2">
+                    <div ref={googleBtnRef} className="flex justify-center min-h-[40px]" />
+                    {!gsiReady && (
+                      <div className="text-center text-xs text-slate-400">
+                        Loading Google Sign-In...
+                      </div>
+                    )}
+                  </div>
                 ) : !googlePromptOpen ? (
                   <button
                     type="button"

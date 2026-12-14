@@ -447,11 +447,18 @@ def test_register_email_otp_set_password_and_google_auth(client: TestClient, mon
     assert login_after_otp.status_code == 200
 
     # 4. Google Email ID sign-in (local dev mode when GOOGLE_CLIENT_ID is unset)
+    monkeypatch.setattr(auth_mod.settings, "GOOGLE_CLIENT_ID", "")
     goog = client.post("/api/v1/auth/google", json={"demo_email": "canteen.lead@gmail.com", "demo_name": "Canteen Lead"})
     assert goog.status_code == 200
     assert goog.json()["auth_provider"] == "google"
     assert goog.json()["email"] == "canteen.lead@gmail.com"
     assert "sc_refresh_token" in goog.cookies
+
+    # Public auth config endpoint exposes google_client_id safely
+    monkeypatch.setattr(auth_mod.settings, "GOOGLE_CLIENT_ID", "demo-client-id.apps.googleusercontent.com")
+    cfg = client.get("/api/v1/auth/config")
+    assert cfg.status_code == 200
+    assert cfg.json()["google_client_id"] == "demo-client-id.apps.googleusercontent.com"
 
 
 def test_emailjs_otp_delivery_over_https(client: TestClient, monkeypatch):

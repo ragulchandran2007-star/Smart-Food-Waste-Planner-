@@ -418,6 +418,14 @@ def google_sign_in(payload: GoogleAuthRequest, response: Response, db: Session =
     return _token_for_user(user, response)
 
 
+@router.get("/config")
+def get_auth_config():
+    """Public auth capabilities for the login UI (never exposes secrets)."""
+    return {
+        "google_client_id": settings.GOOGLE_CLIENT_ID,
+    }
+
+
 @router.get("/me")
 def get_me(user: User = Depends(get_current_user)):
     return {
