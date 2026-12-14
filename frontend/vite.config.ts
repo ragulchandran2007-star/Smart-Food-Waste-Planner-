@@ -9,6 +9,7 @@ export default defineConfig({
     environment: "jsdom",
     setupFiles: ["./src/testSetup.ts"],
     globals: true,
+    exclude: ["e2e/**", "node_modules/**"],
   },
   server: {
     port: 5173,

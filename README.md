@@ -1,69 +1,72 @@
 # Smart Canteen Food Waste Planner (ML-05)
 
+![CI](https://github.com/example/smart-canteen-ml05/actions/workflows/ci.yml/badge.svg)
+
 **Project Code:** ML-05 | **Focus:** Demand Forecasting + Decision Analytics | **Duration:** 4 Weeks
 
-An intelligent campus canteen decision-support application that forecasts item-level meal demand, accounts for stock-out censoring, recommends optimal preparation quantities via a Newsvendor cost engine, and simulates three preparation policies under explicit waste and shortage penalty assumptions.
+An intelligent campus canteen decision-support application that forecasts item-level meal demand, accounts for stock-out censoring via iterative EM imputation, recommends optimal preparation quantities via an empirical Newsvendor engine, and simulates three preparation policies under explicit waste and shortage penalty assumptions.
 
-## Key Capabilities
-- **Inventory Reconciliation (FR-01):** Validates `Prepared = Sold + Leftover` (or `Sold + Leftover + Other Disposal`), flagging mismatches without silently altering raw records.
-- **Data Quality & Provenance (CP-2):** Explicitly separates transparent synthetic demand (54 days) from observed spot-count records (2 days) and supports manual closure day tagging (NFR-03).
-- **Local ML Demand Forecasting (FR-02):** Compares 3 baselines (`HistoricalMeanBaseline`, `Rolling7Baseline`, `SeasonalDOWBaseline`) against `RandomForest` and `HistGradientBoosting` using chronological Train/Validation/Holdout splits with zero target leakage.
-- **Stock-Out Censoring & Uncertainty (FR-03, FR-05):** Identifies early stock-outs as right-censored demand, excludes censored rows from direct target fitting, emits censoring alerts, and computes 80% empirical residual conformal prediction intervals.
-- **Newsvendor Preparation Planner & Manager Override (FR-05, NFR-01):** Recommends whole-number prep quantities bounded by capacity and perishability/shelf-life constraints, while recording manager overrides with reasons and timestamps.
-- **Three-Policy Cost Simulator (FR-04, AT-03):** Compares Conservative, Balanced, and High-Demand policies with live shortage penalty sensitivity.
-- **12 Reports & Exports:** CSV and PDF report generation for daily/weekly/monthly sales, wastage, lost sales, model comparison, overrides, and data quality.
+---
 
-## Project Structure
-```
-smart-canteen-food-waste-planner/
-├── frontend/               # React + TypeScript + Vite + Tailwind CSS + Recharts
-├── backend/                # FastAPI + SQLAlchemy + Scikit-learn + SciPy + ReportLab
-│   ├── app/
-│   │   ├── api/            # REST API routers
-│   │   ├── core/           # Environment & settings
-│   │   ├── database/       # SQLAlchemy session & seed pipeline
-│   │   ├── ml/             # Forecaster & Newsvendor decision engine
-│   │   ├── analytics/      # Cost simulator & EDA service
-│   │   ├── models/         # Normalized ORM models (MySQL 8 & SQLite)
-│   │   ├── schemas/        # Pydantic validation schemas
-│   │   └── services/       # Reconciliation & CSV/PDF services
-│   └── tests/              # Pytest API & ML acceptance tests
-├── data/                   # Raw spot counts, synthetic demand & manifest
-├── models/                 # Persisted Joblib model bundles
-├── reports/                # Generated EDA figures & results
-├── documentation/          # SRS.pdf, final_report.pdf, demo script & evidence
-├── scripts/                # Verification & artifact generation scripts
-├── .env.example
-├── requirements.txt
-└── environment.yml
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["React 18 + TypeScript + Vite SPA<br/>(Prep Sheet, What-If, Forecast, EDA)"] -->|"/api/v1/* (JWT + JSON)"| API["FastAPI + Gunicorn/Uvicorn<br/>(Auth, Rate Limit, Cache, /ready)"]
+  API --> ML["Scikit-learn & SciPy Engine<br/>(EM Censoring, Rolling-Origin CV, Conformal Newsvendor)"]
+  API --> DB[("PostgreSQL / MySQL 8 / SQLite<br/>(Alembic Migrations + 14 Tables)")]
+  ML -->|"Joblib"| ART["Persisted Model Bundles"]
 ```
 
-## Local Setup & Execution
+---
 
-### 1. Backend (Python)
+## Quick Start
+
+### 1. One-Command Docker Run (App + Postgres)
+```bash
+docker compose up --build
+```
+Open `http://localhost:8000`.
+
+### 2. Local Development Run
 ```powershell
+# Backend
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 copy .env.example .env
+alembic upgrade head
 uvicorn backend.app.main:app --reload --port 8000
-```
-*(For MySQL 8, update `DATABASE_URL` in `.env` to `mysql+pymysql://<user>:<password>@localhost:3306/smart_canteen`.)*
 
-### 2. Frontend (React + Vite)
-```powershell
+# Frontend (in a second terminal)
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
-Open `http://localhost:5173`.
+Open `http://localhost:5173`. Demo credentials (seeded from `.env`):
+- **Manager:** `manager` / `canteen-manager-demo` (full read/write, override, retrain, import)
+- **Viewer:** `viewer` / `canteen-viewer-demo` (read-only)
 
-### 3. Run Automated Tests
+### 3. Automated Tests & Verification
 ```powershell
-# Backend API, ML & Acceptance Tests (AT-01, AT-02, AT-03)
-.\.venv\Scripts\pytest.exe -v backend\tests
+# Backend tests + >=85% coverage gate (Pytest + Hypothesis)
+.\.venv\Scripts\python.exe -m pytest -v --cov=backend/app --cov-fail-under=85 backend\tests
 
-# Frontend build check
-cd frontend
-npm run build
+# Frontend unit/component tests & production build
+cd frontend; npm test; npm run build
+
+# Lint & Production Smoke Test
+.\.venv\Scripts\ruff.exe check backend scripts --select E9,F63,F7,F82
+.\.venv\Scripts\python.exe -m scripts.smoke_test http://127.0.0.1:8000
 ```
+
+## Environment Variables (`.env.example`)
+- `DATABASE_URL`: `sqlite:///./smart_canteen.db` (dev) or `postgresql+psycopg://...` / `mysql+pymysql://...`
+- `JWT_SECRET_KEY`: HMAC secret for JWT auth
+- `DEMO_MANAGER_USER` / `DEMO_MANAGER_PASSWORD` / `DEMO_VIEWER_USER` / `DEMO_VIEWER_PASSWORD`
+- `CORS_ORIGINS`: Allowed frontend origins
+
+## Known Limitations
+- Primary dataset consists of 54 days of seeded synthetic demand (`data_source='synthetic'`) plus 2 days of observed spot counts (`data_source='observed_spot'`), clearly labelled throughout the UI.
+- With ~4–5 calibration samples per item in the validation window, empirical 80% conformal interval coverage on the holdout split was `68.75%` for the selected baseline; multi-month live POS logs will tighten calibration.
+- No automated food-safety judgments are made (`NFR-01` enforces static shelf-life caps only).

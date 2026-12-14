@@ -1,39 +1,32 @@
 # Smart Canteen Food Waste Planner (ML-05)
-## 3–5 Minute Live Mentor Demonstration Script
+## Timed 3–5 Minute Live Mentor Demonstration Script
 
-**Duration:** ~4 minutes | **Target Audience:** Cybernaut ML-05 Mentor
+**Duration:** ~4 minutes | **Pre-check:** Backend & Frontend running, Demo Manager signed in (`One-Tap Manager`).
+
+### Pre-Demo Checklist
+- [ ] Open `/` (**Today's Prep Sheet**) and verify `Demo / Synthetic + Spot` badge is visible.
+- [ ] Click **Demo Login** -> **One-Tap Manager** in the top bar.
+- [ ] Keep **What-If Simulator** (`/simulator`) and **Event Calendar** (`/events`) ready in quick jump (`Ctrl/Cmd+K`).
 
 ---
 
-### 0:00 – 0:45 | Problem & Dashboard Overview
-- Open the **Dashboard** (`/`).
-- Point out the 6 live KPI cards (Total Food Items, Units Prepared, Units Sold, Leftover Units, Food Waste Cost, Est. Lost-Sales Cost) computed directly from the database.
-- Highlight the **Prepared vs. Sold & Leftover** trend chart and **Stock-Out Alerts** panel.
+### 0:00 – 0:50 | Today's Prep Sheet & Explain Drawer (Home `/`)
+- Show **Today's Kitchen Prep Sheet** (`/`): hero recommended quantities, `<UncertaintyBar />`, NFR-01 status chips (`Prepare in 2 Batches`, `Censoring Alert`), and `<AssumptionsBadge />`.
+- Click **Explain** on **Chicken Biryani (`ITEM-004`)** to open the slide-over **Explain Drawer**, showing the plain-language summary, 14-day sparkline, Newsvendor math, and `NFR-01` constraints.
+- Click **Accept** or **Adjust** (enter a reason) to demonstrate human-in-the-loop override (`FR-05`).
 
-### 0:45 – 1:30 | Data Integrity, Reconciliation & Provenance (CP-1 & CP-2)
-- Navigate to **Daily Records** (`/daily-records`) and **Inventory & EDA** (`/inventory`).
-- Show **FR-01**: `Prepared = Sold + Leftover` (and `Other Disposal` where documented), with any mismatch flagged rather than silently edited.
-- Show **CP-2**: Explicit separation of `synthetic` (54 days) vs. `observed_spot` (2 days) records, plus the manual closure day (`2026-11-08`, NFR-03) and surprising demand day (`2026-11-18`).
+### 0:50 – 1:40 | Data Integrity, Reconciliation & Provenance (CP-1 & CP-2)
+- Jump (`Ctrl/Cmd+K`) to **Daily Records** (`/daily-records`) and **Data Quality & EDA** (`/inventory`).
+- Show `FR-01` reconciliation (`Prepared = Sold + Leftover + Other Disposal`) and the `synthetic` (54d) vs `observed_spot` (2d) provenance split (`CP-2`).
 
-### 1:30 – 2:30 | ML Forecasting, Stock-Out Censoring & AT-01 (CP-3)
-- Navigate to **Model Performance** (`/model-performance`).
-- Show the chronological Train / Validation / Holdout split, the 3 baselines vs. `RandomForest` / `HistGradientBoosting` comparison table, and per-item holdout MAE/RMSE/WAPE.
-- Navigate to **Demand Forecast** (`/forecast`) to demonstrate **AT-01**:
-  - Point to **Chicken Biryani (`ITEM-004`)**, which shows a **Stock-Out Censoring Alert** because it sold out early on peak days.
-  - Explain that censored rows were excluded from target fitting so the model does not assume observed sales equal unconstrained demand, and show the 80% empirical conformal prediction interval `[lower, upper]`.
+### 1:40 – 2:30 | Rolling-Origin CV, Censoring Comparison & AT-01 (CP-3)
+- Open **Model Performance** (`/model-performance`): show the **Censoring Strategy Comparison** table (proving `em_censored_imputation` achieves `+0.86` bias vs `-3.12` for dropping censored rows), 4-fold rolling-origin CV results, and per-item holdout errors.
+- Open **Demand Forecast** (`/forecast`) for `AT-01`: show `Chicken Biryani` emitting the plain-language **Stock-Out Censoring Alert**.
 
 ### 2:30 – 3:15 | Event Cancellation Response — AT-02
-- Navigate to **Event Calendar** (`/events`) and locate **Annual Cultural Fest Day 1** (`Planned`, `+32%`).
-- Click **Cancel Event**.
-- Return to **Preparation Planner** (`/planner`) for `2026-12-09` and click **Generate Recommendations**.
-- Show that the forecast and Newsvendor-recommended preparation quantities immediately adjust downward in response to the cancelled event feature.
+- Open **Event Calendar** (`/events`) and click **Cancel Event** on **Annual Cultural Fest Day 1** (`2026-12-09`, `Lunch,Snacks`, `+30%`).
+- Regenerate the prep sheet for `2026-12-09`: show `Chicken Biryani` dropping meaningfully (`173.9 -> 133.7` forecast, `174 -> 135` prep) while unaffected Breakfast `Masala Dosa` stays unchanged.
 
-### 3:15 – 4:15 | Shortage Penalty Sensitivity & 3-Policy Simulator — AT-03 (CP-4 & CP-5)
-- Navigate to **Cost Simulator** (`/simulator`).
-- Compare **Conservative**, **Balanced**, and **High-Demand** policies side by side.
-- Move the **Shortage Penalty (₹/unit)** slider from `₹10` to `₹75` live in front of the mentor.
-- Show the immediate recalculation of optimal units prepared, wastage cost, lost-sales cost, and total expected cost.
-- Return to **Preparation Planner** (`/planner`), click **Override** on an item, enter a manager reason, and save—demonstrating human-in-the-loop auditability (FR-05).
-
-### 4:15 – 4:30 | Reports & Wrap-Up
-- Open **Analytics & Reports** (`/reports`), select a report, and export CSV/PDF to conclude.
+### 3:15 – 4:15 | Live Shortage Penalty & Perishability Variation — AT-03 (CP-4 & CP-5)
+- Open **What-If Simulator** (`/simulator`): move the **Shortage Penalty** slider from `₹10` to `₹80` live, showing the updated 3-policy cards, like-for-like sensitivity curve (`0..100`), and per-item break-even penalties.
+- Open **Food Items** (`/food-items`) and vary an item's shelf life / perishability (`CP-5`), then conclude on **Analytics & Reports** (`/reports`) with CSV/PDF export.
