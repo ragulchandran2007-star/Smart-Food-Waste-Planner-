@@ -38,31 +38,42 @@ const EventCalendarPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage }))
 );
+const LoginPage = lazy(() =>
+  import("./pages/LoginPage").then((m) => ({ default: m.LoginPage }))
+);
 
 export function App() {
   return (
     <AuthProvider>
       <ToastProvider>
         <BrowserRouter>
-          <AppLayout>
-            <Suspense fallback={<SkeletonRows rows={5} />}>
-              <Routes>
-                <Route path="/" element={<TodayPrepSheetPage />} />
-                <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/food-items" element={<FoodItemsPage />} />
-                <Route path="/daily-records" element={<DailyRecordsPage />} />
-                <Route path="/inventory" element={<InventoryEdaPage />} />
-                <Route path="/forecast" element={<DemandForecastPage />} />
-                <Route path="/planner" element={<TodayPrepSheetPage />} />
-                <Route path="/simulator" element={<CostSimulatorPage />} />
-                <Route path="/reports" element={<ReportsPage />} />
-                <Route path="/model-performance" element={<ModelPerformancePage />} />
-                <Route path="/events" element={<EventCalendarPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </Suspense>
-          </AppLayout>
+          <Suspense fallback={<SkeletonRows rows={5} />}>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route
+                path="/*"
+                element={
+                  <AppLayout>
+                    <Routes>
+                      <Route path="/" element={<TodayPrepSheetPage />} />
+                      <Route path="/dashboard" element={<DashboardPage />} />
+                      <Route path="/food-items" element={<FoodItemsPage />} />
+                      <Route path="/daily-records" element={<DailyRecordsPage />} />
+                      <Route path="/inventory" element={<InventoryEdaPage />} />
+                      <Route path="/forecast" element={<DemandForecastPage />} />
+                      <Route path="/planner" element={<TodayPrepSheetPage />} />
+                      <Route path="/simulator" element={<CostSimulatorPage />} />
+                      <Route path="/reports" element={<ReportsPage />} />
+                      <Route path="/model-performance" element={<ModelPerformancePage />} />
+                      <Route path="/events" element={<EventCalendarPage />} />
+                      <Route path="/settings" element={<SettingsPage />} />
+                      <Route path="*" element={<Navigate to="/" replace />} />
+                    </Routes>
+                  </AppLayout>
+                }
+              />
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </ToastProvider>
     </AuthProvider>

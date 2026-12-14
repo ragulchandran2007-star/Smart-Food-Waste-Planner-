@@ -2,6 +2,7 @@ import csv
 import json
 from datetime import date
 from pathlib import Path
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
@@ -24,8 +25,25 @@ from scripts.generate_synthetic_data import SEED_EVENTS, SEED_ITEMS, generate_da
 settings = get_settings()
 
 
+def _ensure_auth_schema() -> None:
+    """Safely add new auth columns to existing databases if they predate the auth upgrade."""
+    insp = inspect(engine)
+    if "users" in insp.get_table_names():
+        cols = {c["name"] for c in insp.get_columns("users")}
+        with engine.begin() as conn:
+            if "email" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN email VARCHAR(160)"))
+            if "full_name" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN full_name VARCHAR(120)"))
+            if "auth_provider" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN auth_provider VARCHAR(32) NOT NULL DEFAULT 'local'"))
+            if "email_verified" not in cols:
+                conn.execute(text("ALTER TABLE users ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT 0"))
+
+
 def init_database(seed_if_empty: bool = True) -> None:
     Base.metadata.create_all(bind=engine)
+    _ensure_auth_schema()
     if not seed_if_empty:
         return
 

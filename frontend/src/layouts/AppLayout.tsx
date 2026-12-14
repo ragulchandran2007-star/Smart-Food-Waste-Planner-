@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   ChefHat,
   LayoutDashboard,
@@ -26,7 +26,6 @@ import { useAuth } from "../components/AuthContext";
 import { useToast } from "../components/ToastContext";
 import { CommandPalette } from "../components/CommandPalette";
 import { LiveAmbientBackground } from "../components/LiveAmbientBackground";
-import { AuthModal } from "../components/AuthModal";
 
 const NAV_ITEMS = [
   { to: "/", label: "Today's Prep Sheet", icon: ChefHat },
@@ -45,7 +44,7 @@ const NAV_ITEMS = [
 export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
+  const navigate = useNavigate();
 
   const [dark, setDark] = useState<boolean>(() => {
     const saved = localStorage.getItem("canteen_theme");
@@ -211,7 +210,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
               </div>
             ) : (
               <button
-                onClick={() => setLoginOpen(true)}
+                onClick={() => navigate("/login")}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-xs font-semibold shadow-xs"
               >
                 <LogIn className="h-3.5 w-3.5" /> Sign In
@@ -251,8 +250,6 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       </nav>
 
       <CommandPalette open={cmdOpen} onClose={() => setCmdOpen(false)} onToggleTheme={() => setDark((d) => !d)} dark={dark} />
-
-      <AuthModal open={loginOpen} onClose={() => setLoginOpen(false)} />
     </div>
   );
 };
