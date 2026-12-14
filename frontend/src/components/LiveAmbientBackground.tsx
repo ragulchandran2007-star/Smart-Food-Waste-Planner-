@@ -1,19 +1,19 @@
 import React from "react";
-import loginHeroImg from "../assets/login-hero.jpg";
+import kitchenLiveBg from "../assets/kitchen-live-bg.jpg";
 
 interface LiveAmbientBackgroundProps {
   dark: boolean;
 }
 
 /**
- * Full-viewport live-animated Smart Food Waste Planner background image
+ * Full-viewport live-animated real-life restaurant kitchen background image
  * with mode-aware frosted contrast veil so all dashboard cards remain crisp.
  */
 export const LiveAmbientBackground: React.FC<LiveAmbientBackgroundProps> = ({ dark }) => {
   return (
     <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
       <img
-        src={loginHeroImg}
+        src={kitchenLiveBg}
         alt=""
         className="sc-live-bg-image w-full h-full object-cover select-none"
       />
