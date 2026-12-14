@@ -23,8 +23,10 @@ export const SettingsPage: React.FC = () => {
   const { user, isManager, logout } = useAuth();
 
   useEffect(() => {
-    api.getAssumptions().then(setForm).catch((e: unknown) => addToast(e instanceof Error ? e.message : "Failed to load", "error"));
-  }, []);
+    if (tab === "cost" && !form) {
+      api.getAssumptions().then(setForm).catch((e: unknown) => addToast(e instanceof Error ? e.message : "Failed to load", "error"));
+    }
+  }, [tab]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,7 +92,7 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  if (!form) return <div className="p-6 text-sm text-[#64748B]">Loading settings...</div>;
+  if (tab === "cost" && !form) return <div className="p-6 text-sm text-[#64748B]">Loading settings...</div>;
 
   return (
     <div className="space-y-6 pb-16 lg:pb-0">
@@ -206,6 +208,7 @@ export const SettingsPage: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-6 max-w-2xl">
+          {form && (
           <Card className="p-6">
         <h2 className="text-base font-semibold mb-1">Cost Assumptions &amp; Policy Parameters</h2>
         <p className="text-xs text-[#64748B] mb-5">
@@ -243,6 +246,7 @@ export const SettingsPage: React.FC = () => {
           </div>
         </form>
       </Card>
+          )}
 
       <Card className="p-6 flex flex-wrap items-center justify-between gap-4">
         <div>

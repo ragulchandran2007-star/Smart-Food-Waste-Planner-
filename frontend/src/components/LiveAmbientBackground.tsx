@@ -15,6 +15,8 @@ export const LiveAmbientBackground: React.FC<LiveAmbientBackgroundProps> = ({ da
       <img
         src={kitchenLiveBg}
         alt=""
+        decoding="async"
+        fetchPriority="low"
         className="sc-live-bg-image w-full h-full object-cover select-none"
       />
       <div
