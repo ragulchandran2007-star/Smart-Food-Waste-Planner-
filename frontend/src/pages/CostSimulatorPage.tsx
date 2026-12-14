@@ -72,15 +72,15 @@ export const CostSimulatorPage: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-16 lg:pb-0">
-      {/* CP-5 Live What-If Controls */}
+      {/* Live What-If Controls */}
       <Card className="p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold flex items-center gap-2">
-              <Sliders className="h-4 w-4 text-[#16A34A]" /> What-If Cost & Policy Simulator (CP-5 / AT-03)
+              <Sliders className="h-4 w-4 text-[#16A34A]" /> What-If Cost &amp; Policy Simulator
             </h2>
             <p className="text-xs text-[#64748B] mt-0.5">
-              Vary shortage penalty and disposal cost to see immediate Newsvendor shifts, like-for-like total costs, and per-item break-even penalties.
+              Vary shortage penalty and disposal cost to see immediate prep quantity shifts, like-for-like total costs, and per-item break-even penalties.
             </p>
           </div>
           <AssumptionsBadge shortagePenalty={shortagePenalty} disposalCost={disposalCost} horizonDays={horizonDays} />
@@ -108,7 +108,7 @@ export const CostSimulatorPage: React.FC = () => {
             />
             <div className="flex justify-between text-[11px] text-[#64748B]">
               <span>₹0 (Waste-focused)</span>
-              <span>₹120 (Zero-stockout)</span>
+              <span>₹120 (Minimize stock-outs)</span>
             </div>
           </div>
 

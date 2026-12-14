@@ -141,10 +141,20 @@ export const DailyRecordsPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
+          <input
+            id="daily-csv-input"
+            type="file"
+            accept=".csv"
+            className="sr-only"
+            onChange={(e) => e.target.files?.[0] && handleCsvPreview(e.target.files[0])}
+          />
+          <button
+            type="button"
+            onClick={() => document.getElementById("daily-csv-input")?.click()}
+            className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
             <Upload className="h-4 w-4 text-[#16A34A]" /> Import CSV
-            <input type="file" accept=".csv" className="hidden" onChange={(e) => e.target.files?.[0] && handleCsvPreview(e.target.files[0])} />
-          </label>
+          </button>
           <a
             href="/api/v1/daily-records/export/csv"
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -184,7 +194,39 @@ export const DailyRecordsPage: React.FC = () => {
       )}
 
       <Card className="overflow-hidden">
-        <div className="overflow-x-auto">
+        {/* Mobile card layout */}
+        <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+          {records.map((r) => (
+            <div key={r.id} className="p-4 space-y-2 text-xs">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-sm">{r.item_name}</div>
+                  <div className="text-[#64748B] font-mono">{r.service_date} · {r.meal_slot}</div>
+                </div>
+                <Badge variant={r.data_source === "observed_spot" ? "emerald" : "slate"}>{r.data_source}</Badge>
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-1">
+                <div><span className="text-[#64748B]">Prepared:</span> <strong>{r.units_prepared}</strong></div>
+                <div><span className="text-[#64748B]">Sold:</span> <strong className="text-[#16A34A]">{r.units_sold}</strong></div>
+                <div><span className="text-[#64748B]">Left:</span> <strong className="text-[#D97706]">{r.leftover_units}</strong></div>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                {r.reconciliation_status === "matched" ? (
+                  <span className="inline-flex items-center gap-1 text-[#16A34A] font-medium">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Matched
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[#DC2626] font-medium">
+                    <AlertTriangle className="h-3.5 w-3.5" /> Diff ({r.reconciliation_diff})
+                  </span>
+                )}
+                {r.is_censored && <Badge variant="amber">Sold Out ({r.stock_out_time || "Early"})</Badge>}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-xs text-[#64748B] uppercase">
               <tr>
@@ -193,8 +235,8 @@ export const DailyRecordsPage: React.FC = () => {
                 <th className="px-4 py-3 text-right">Prepared</th>
                 <th className="px-4 py-3 text-right">Sold</th>
                 <th className="px-4 py-3 text-right">Leftover</th>
-                <th className="px-4 py-3 text-left">Reconciliation (FR-01)</th>
-                <th className="px-4 py-3 text-left">Censoring (FR-03)</th>
+                <th className="px-4 py-3 text-left">Reconciliation</th>
+                <th className="px-4 py-3 text-left">Sell-Out Status</th>
                 <th className="px-4 py-3 text-left">Source / Day Type</th>
               </tr>
             </thead>
@@ -259,23 +301,29 @@ export const DailyRecordsPage: React.FC = () => {
       </Card>
 
       {fixTarget && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <Card className="max-w-md w-full p-6">
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fix-disposal-title"
+          onKeyDown={(e) => e.key === "Escape" && setFixTarget(null)}
+        >
+          <Card className="max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-base font-semibold">Document Other Disposal (FR-01)</h2>
-              <button onClick={() => setFixTarget(null)}><X className="h-5 w-5" /></button>
+              <h2 id="fix-disposal-title" className="text-base font-semibold">Document Other Disposal</h2>
+              <button type="button" onClick={() => setFixTarget(null)} aria-label="Close disposal dialog"><X className="h-5 w-5" /></button>
             </div>
             <p className="text-xs text-[#64748B] mb-3">
               Raw prepared ({fixTarget.units_prepared}) and sold ({fixTarget.units_sold}) are never silently altered. Document verified spoilage/spill disposal units to reconcile.
             </p>
             <form onSubmit={handleReconcileFix} className="space-y-3 text-sm">
               <div>
-                <label className="block text-xs font-medium mb-1">Other Disposal Units</label>
-                <input type="number" min="0" required value={fixDisposal} onChange={(e) => setFixDisposal(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <label htmlFor="fix-disposal-units" className="block text-xs font-medium mb-1">Other Disposal Units</label>
+                <input id="fix-disposal-units" type="number" min="0" required value={fixDisposal} onChange={(e) => setFixDisposal(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Reason / Note</label>
-                <input type="text" required value={fixNote} onChange={(e) => setFixNote(e.target.value)} placeholder="e.g. Verified kitchen spill" className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <label htmlFor="fix-disposal-note" className="block text-xs font-medium mb-1">Reason / Note</label>
+                <input id="fix-disposal-note" type="text" required value={fixNote} onChange={(e) => setFixNote(e.target.value)} placeholder="e.g. Verified kitchen spill" className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setFixTarget(null)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
@@ -287,20 +335,27 @@ export const DailyRecordsPage: React.FC = () => {
       )}
 
       {addOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <Card className="max-w-lg w-full p-6">
+        <div
+          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="add-daily-record-title"
+          onKeyDown={(e) => e.key === "Escape" && setAddOpen(false)}
+        >
+          <Card className="max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-semibold">Log Daily Service Record</h2>
-              <button onClick={() => setAddOpen(false)}><X className="h-5 w-5" /></button>
+              <h2 id="add-daily-record-title" className="text-base font-semibold">Log Daily Service Record</h2>
+              <button type="button" onClick={() => setAddOpen(false)} aria-label="Close log daily service dialog"><X className="h-5 w-5" /></button>
             </div>
-            <form onSubmit={handleCreate} className="grid grid-cols-2 gap-3 text-sm">
+            <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div>
-                <label className="block text-xs font-medium mb-1">Service Date</label>
-                <input type="date" required value={form.service_date} onChange={(e) => setForm({ ...form, service_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <label htmlFor="daily-service-date" className="block text-xs font-medium mb-1">Service Date</label>
+                <input id="daily-service-date" type="date" required value={form.service_date} onChange={(e) => setForm({ ...form, service_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Food Item</label>
+                <label htmlFor="daily-food-item" className="block text-xs font-medium mb-1">Food Item</label>
                 <select
+                  id="daily-food-item"
                   value={form.item_id}
                   onChange={(e) => {
                     const it = items.find((x) => x.id === Number(e.target.value));
@@ -314,32 +369,32 @@ export const DailyRecordsPage: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Units Prepared</label>
-                <input type="number" min="0" required value={form.units_prepared} onChange={(e) => setForm({ ...form, units_prepared: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <label htmlFor="daily-units-prepared" className="block text-xs font-medium mb-1">Units Prepared</label>
+                <input id="daily-units-prepared" type="number" min="0" required value={form.units_prepared} onChange={(e) => setForm({ ...form, units_prepared: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Units Sold</label>
-                <input type="number" min="0" required value={form.units_sold} onChange={(e) => setForm({ ...form, units_sold: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <label htmlFor="daily-units-sold" className="block text-xs font-medium mb-1">Units Sold</label>
+                <input id="daily-units-sold" type="number" min="0" required value={form.units_sold} onChange={(e) => setForm({ ...form, units_sold: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Leftover Units</label>
-                <input type="number" min="0" required value={form.leftover_units} onChange={(e) => setForm({ ...form, leftover_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <label htmlFor="daily-leftover-units" className="block text-xs font-medium mb-1">Leftover Units</label>
+                <input id="daily-leftover-units" type="number" min="0" required value={form.leftover_units} onChange={(e) => setForm({ ...form, leftover_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Other Disposal</label>
-                <input type="number" min="0" value={form.other_disposal_units} onChange={(e) => setForm({ ...form, other_disposal_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <label htmlFor="daily-other-disposal" className="block text-xs font-medium mb-1">Other Disposal</label>
+                <input id="daily-other-disposal" type="number" min="0" value={form.other_disposal_units} onChange={(e) => setForm({ ...form, other_disposal_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
-              <div className="col-span-2 flex items-center gap-4 pt-1">
+              <div className="sm:col-span-2 flex flex-wrap items-center gap-4 pt-1">
                 <label className="inline-flex items-center gap-2 text-xs">
                   <input type="checkbox" checked={form.stock_out_flag} onChange={(e) => setForm({ ...form, stock_out_flag: e.target.checked })} />
-                  Sold Out Early (Censored)
+                  Sold Out Early (Sell-Out Adjustment)
                 </label>
                 <label className="inline-flex items-center gap-2 text-xs">
                   <input type="checkbox" checked={form.is_closure_day} onChange={(e) => setForm({ ...form, is_closure_day: e.target.checked, day_type: e.target.checked ? "Closure" : "Weekday" })} />
-                  Manual Closure Day (NFR-03)
+                  Manual Closure Day
                 </label>
               </div>
-              <div className="col-span-2 flex justify-end gap-2 mt-3">
+              <div className="sm:col-span-2 flex justify-end gap-2 mt-3">
                 <button type="button" onClick={() => setAddOpen(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
                 <button type="submit" className="px-4 py-2 rounded-lg bg-[#16A34A] text-white text-sm font-medium">Save & Reconcile</button>
               </div>

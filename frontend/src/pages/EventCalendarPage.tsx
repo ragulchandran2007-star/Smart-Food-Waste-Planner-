@@ -65,7 +65,7 @@ export const EventCalendarPage: React.FC = () => {
       <Card className="p-4 flex items-center justify-between">
         <div>
           <h2 className="text-sm font-semibold">Campus Event, Exam & Closure Calendar</h2>
-          <p className="text-xs text-[#64748B]">Cancelling a planned event immediately updates active demand features for affected slots (AT-02).</p>
+          <p className="text-xs text-[#64748B]">Cancelling a planned event immediately updates active demand features for affected meal slots.</p>
         </div>
         <button
           onClick={() => {

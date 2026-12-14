@@ -26,19 +26,19 @@ export const InventoryEdaPage: React.FC = () => {
           <div className="text-xs text-[#64748B] mt-1">{eda.unique_days} days ({eda.date_range?.start} to {eda.date_range?.end})</div>
         </div>
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-          <div className="text-xs text-[#64748B]">Inventory Reconciliation (FR-01)</div>
+          <div className="text-xs text-[#64748B]">Inventory Reconciliation</div>
           <div className="text-2xl font-bold text-[#16A34A] mt-1">{eda.reconciliation_summary.matched} Matched</div>
           <div className="text-xs text-[#DC2626] mt-1">{eda.reconciliation_summary.mismatch} Flagged Mismatches</div>
         </div>
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
-          <div className="text-xs text-[#64748B]">Stock-Out Censored (FR-03)</div>
+          <div className="text-xs text-[#64748B]">Sold-Out Days Adjusted</div>
           <div className="text-2xl font-bold text-[#F59E0B] mt-1">{eda.censoring_summary.censored_count}</div>
           <div className="text-xs text-[#64748B] mt-1">{eda.censoring_summary.censored_pct}% of non-closure records</div>
         </div>
         <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800">
           <div className="text-xs text-[#64748B]">Duplicate Keys & Missing Core</div>
           <div className="text-2xl font-bold mt-1">{eda.duplicate_count} Dups</div>
-          <div className="text-xs text-[#16A34A] mt-1">0 missing required SRS fields</div>
+          <div className="text-xs text-[#16A34A] mt-1">0 missing required fields</div>
         </div>
       </div>
 
@@ -46,7 +46,7 @@ export const InventoryEdaPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800">
           <h3 className="text-sm font-semibold mb-3 flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-[#16A34A]" /> Data Provenance (CP-2 Compliance)
+            <ShieldCheck className="h-4 w-4 text-[#16A34A]" /> Data Provenance &amp; Source Audit
           </h3>
           <p className="text-xs text-[#64748B] mb-3">
             Synthetic demand records are explicitly separated from observed spot-count records and never presented as real canteen sales.

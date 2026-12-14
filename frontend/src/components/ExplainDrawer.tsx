@@ -102,7 +102,7 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({ plan, onClose }) =
           {/* Math & Constraints Second */}
           <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-4">
             <div className="text-xs font-semibold text-[#64748B] flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 text-[#16A34A]" /> Decision Math & NFR-01 Constraints
+              <ShieldCheck className="h-3.5 w-3.5 text-[#16A34A]" /> Decision Math &amp; Safety Bounds
             </div>
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/60">
@@ -126,8 +126,8 @@ export const ExplainDrawer: React.FC<ExplainDrawerProps> = ({ plan, onClose }) =
               {plan.explanation}
             </p>
             <div className="flex flex-wrap gap-1.5 pt-1">
-              <Badge variant="emerald">NFR-01 Safe Bounds</Badge>
-              <Badge variant="slate">Empirical Conformal Quantiles</Badge>
+              <Badge variant="emerald">Shelf-Life Safe Bounds</Badge>
+              <Badge variant="slate">Likely Demand Range (80%)</Badge>
             </div>
           </div>
         </div>

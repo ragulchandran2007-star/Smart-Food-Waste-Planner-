@@ -53,9 +53,9 @@ describe("Smart Canteen Frontend Components & Pages", () => {
     );
   });
 
-  it("renders AssumptionsBadge with NFR-02 disclosures", () => {
+  it("renders AssumptionsBadge with cost & data disclosures", () => {
     render(<AssumptionsBadge shortagePenalty={30} disposalCost={4} horizonDays={30} />);
-    expect(screen.getByText(/Assumptions \(NFR-02\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Assumptions:/i)).toBeInTheDocument();
     expect(screen.getByText(/Shortage Penalty ₹30\/unit/i)).toBeInTheDocument();
   });
 

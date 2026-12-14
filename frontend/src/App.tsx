@@ -48,6 +48,9 @@ const SettingsPage = lazy(() =>
 const LoginPage = lazy(() =>
   import("./pages/LoginPage").then((m) => ({ default: m.LoginPage }))
 );
+const LegalPage = lazy(() =>
+  import("./pages/LegalPage").then((m) => ({ default: m.LegalPage }))
+);
 
 export function App() {
   return (
@@ -57,6 +60,9 @@ export function App() {
           <Suspense fallback={<SkeletonRows rows={5} />}>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/privacy" element={<LegalPage section="privacy" />} />
+              <Route path="/terms" element={<LegalPage section="terms" />} />
+              <Route path="/food-safety" element={<LegalPage section="food-safety" />} />
               <Route
                 path="/*"
                 element={

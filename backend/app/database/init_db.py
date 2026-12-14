@@ -159,11 +159,10 @@ def _write_manifest(synth_count: int, obs_count: int, item_count: int) -> None:
     manifest_dir = Path(settings.DATA_DIR) / "manifests"
     manifest_dir.mkdir(parents=True, exist_ok=True)
     manifest = {
-        "project_code": "ML-05",
         "project_name": "Smart Canteen Food Waste Planner",
-        "srs_compliance": "Allowed dataset source: transparent synthetic demand (54 days) + 2 days of observed spot counts",
+        "dataset_source": "Sample demand data (54 days) + 2 days of observed spot counts",
         "provenance_policy": "Synthetic records are explicitly tagged data_source='synthetic'; spot-count observations are tagged data_source='observed_spot'. Synthetic data is never presented as real observed canteen sales.",
-        "license_and_permission": "Academic / Educational use under Cybernaut EdTech ML-05 SRS guidelines. No personal student data collected.",
+        "license_and_permission": "Sample dataset for demonstration and testing. No personal customer data collected.",
         "date_range": {"start": "2026-10-12", "end": "2026-12-06", "total_days": 56},
         "item_count": item_count,
         "records": {
@@ -172,9 +171,9 @@ def _write_manifest(synth_count: int, obs_count: int, item_count: int) -> None:
             "total_rows": synth_count + obs_count,
         },
         "special_documented_days": [
-            {"date": "2026-11-08", "type": "Closure", "reason": "Scheduled electrical maintenance closure (NFR-03)"},
-            {"date": "2026-11-18", "type": "Surprising Demand Day", "reason": "Sudden afternoon rain + unscheduled club showcase (Section 08)"},
-            {"date": "2026-11-22", "type": "Other Disposal", "reason": "4 units of Paneer Butter Masala Bowl discarded due to container spill (FR-01)"},
+            {"date": "2026-11-08", "type": "Closure", "reason": "Scheduled electrical maintenance closure"},
+            {"date": "2026-11-18", "type": "Surprising Demand Day", "reason": "Sudden afternoon rain + unscheduled club showcase"},
+            {"date": "2026-11-22", "type": "Other Disposal", "reason": "4 units of Paneer Butter Masala Bowl discarded due to container spill"},
         ],
     }
     with open(manifest_dir / "data_source_manifest.json", "w", encoding="utf-8") as f:

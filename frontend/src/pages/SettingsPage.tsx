@@ -33,7 +33,7 @@ export const SettingsPage: React.FC = () => {
         time_horizon_days: Number(form.time_horizon_days),
       });
       setForm(updated);
-      addToast("Cost assumptions & Newsvendor parameters saved.");
+      addToast("Cost assumptions & policy parameters saved.");
     } catch (e: unknown) {
       addToast(e instanceof Error ? e.message : "Save failed", "error");
     }
@@ -60,9 +60,9 @@ export const SettingsPage: React.FC = () => {
   return (
     <div className="space-y-6 max-w-2xl pb-16 lg:pb-0">
       <Card className="p-6">
-        <h2 className="text-base font-semibold mb-1">Cost Assumptions & Policy Parameters (NFR-02)</h2>
+        <h2 className="text-base font-semibold mb-1">Cost Assumptions &amp; Policy Parameters</h2>
         <p className="text-xs text-[#64748B] mb-5">
-          All savings estimates, Newsvendor recommendations, and policy simulations declare these explicit cost assumptions.
+          All savings estimates, prep recommendations, and policy simulations declare these explicit cost assumptions.
         </p>
         <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div>

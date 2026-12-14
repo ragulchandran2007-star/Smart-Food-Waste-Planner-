@@ -54,7 +54,7 @@ export const ModelPerformancePage: React.FC = () => {
           if (st.status === "completed") {
             clearInterval(poll);
             setTraining(false);
-            addToast("Model training & 4-fold rolling-origin CV completed!");
+            addToast("Model training & 4-fold time-split evaluation completed!");
             load();
           } else if (st.status === "failed") {
             clearInterval(poll);
@@ -74,7 +74,7 @@ export const ModelPerformancePage: React.FC = () => {
 
   const handleMentorHoldout = async (file: File) => {
     if (!isManager) {
-      addToast("Sign in as Demo Manager to score Mentor Holdout CSV.", "warning");
+      addToast("Sign in as Manager to score Holdout CSV.", "warning");
       return;
     }
     try {
@@ -82,7 +82,7 @@ export const ModelPerformancePage: React.FC = () => {
       setHoldoutScore(res);
       addToast(`Scored ${res.rows_scored} unseen holdout rows (MAE=${res.metrics.mae})`);
     } catch (e: unknown) {
-      addToast(e instanceof Error ? e.message : "Mentor holdout scoring failed", "error");
+      addToast(e instanceof Error ? e.message : "Holdout scoring failed", "error");
     }
   };
 
@@ -101,17 +101,27 @@ export const ModelPerformancePage: React.FC = () => {
       <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold flex items-center gap-2">
-            <Cpu className="h-4 w-4 text-[#16A34A]" /> Model Performance, Rolling-Origin CV & Censoring
+            <Cpu className="h-4 w-4 text-[#16A34A]" /> Model Performance, Time-Split Backtesting &amp; Sell-Out Adjustment
           </h2>
           <p className="text-xs text-[#64748B]">
             Selected on Validation MAE · Refitted on Train+Val · Holdout scored strictly once
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800">
-            <Upload className="h-4 w-4 text-[#16A34A]" /> Score Mentor Holdout CSV
-            <input type="file" accept=".csv" className="hidden" onChange={(e) => e.target.files?.[0] && handleMentorHoldout(e.target.files[0])} />
-          </label>
+          <input
+            id="holdout-csv-input"
+            type="file"
+            accept=".csv"
+            className="sr-only"
+            onChange={(e) => e.target.files?.[0] && handleMentorHoldout(e.target.files[0])}
+          />
+          <button
+            type="button"
+            onClick={() => document.getElementById("holdout-csv-input")?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <Upload className="h-4 w-4 text-[#16A34A]" /> Score Holdout CSV
+          </button>
           <button
             onClick={() => setShowLogs((s) => !s)}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium"
@@ -144,7 +154,7 @@ export const ModelPerformancePage: React.FC = () => {
             <Card className="p-4">
               <div className="text-xs text-[#64748B]">80% Nominal Coverage</div>
               <div className="text-lg font-bold mt-1">{selectedHoldout?.interval_coverage ?? "-"}%</div>
-              <div className="text-xs text-[#64748B]">Split-conformal holdout</div>
+              <div className="text-xs text-[#64748B]">Empirical holdout range</div>
             </Card>
             <Card className="p-4">
               <div className="text-xs text-[#64748B]">Censoring Strategy</div>
@@ -168,7 +178,7 @@ export const ModelPerformancePage: React.FC = () => {
           {holdoutScore && (
             <Card className="p-5 border-2 border-[#16A34A]">
               <h3 className="text-sm font-semibold mb-1">
-                Mentor Holdout Evaluation ({holdoutScore.model_name} {holdoutScore.model_version})
+                Holdout Evaluation ({holdoutScore.model_name} {holdoutScore.model_version})
               </h3>
               <p className="text-xs text-[#64748B] mb-3">
                 Scored {holdoutScore.rows_scored} unseen rows without retraining: MAE={holdoutScore.metrics.mae}, RMSE={holdoutScore.metrics.rmse}, WAPE={holdoutScore.metrics.wape}%, Bias={holdoutScore.metrics.bias}
@@ -240,7 +250,7 @@ export const ModelPerformancePage: React.FC = () => {
           {/* Holdout + Rolling Origin CV */}
           <Card className="overflow-hidden">
             <div className="p-4 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-sm font-semibold">Baseline vs. ML Candidate Comparison (Holdout & 4-Fold Rolling-Origin CV)</h3>
+              <h3 className="text-sm font-semibold">Baseline vs. Candidate Comparison (Holdout &amp; 4-Fold Time-Split CV)</h3>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">

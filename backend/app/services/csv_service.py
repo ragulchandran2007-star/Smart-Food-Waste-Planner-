@@ -239,7 +239,7 @@ def generate_pdf_report_bytes(title: str, subtitle: str, headers: List[str], row
     doc = SimpleDocTemplate(buf, pagesize=letter, topMargin=36, bottomMargin=36, leftMargin=32, rightMargin=32)
     styles = getSampleStyleSheet()
     elements = [
-        Paragraph(f"<b>Smart Canteen Food Waste Planner (ML-05)</b>", styles["Title"]),
+        Paragraph("<b>Smart Canteen Food Waste Planner</b>", styles["Title"]),
         Paragraph(f"<b>{title}</b>", styles["Heading2"]),
         Paragraph(subtitle, styles["Normal"]),
         Spacer(1, 14),

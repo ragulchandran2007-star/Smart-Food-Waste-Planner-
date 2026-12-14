@@ -107,14 +107,14 @@ export const DemandForecastPage: React.FC = () => {
       ) : preds.length === 0 ? (
         <EmptyState
           title={`No Forecasts Cached for ${targetDate}`}
-          description="Click 'Generate Forecast' (as Demo Manager) to score the active ML model with split-conformal 80% intervals and AT-01 censoring checks."
+          description="Click 'Generate Forecast' (as Manager) to calculate demand forecasts, 80% likely demand ranges, and sell-out adjustments."
           actionLabel="Generate Forecast"
           onAction={runForecast}
         />
       ) : (
         <>
           <Card className="p-5">
-            <h3 className="text-sm font-semibold mb-4">Item-Wise Demand Forecast & 80% Conformal Interval ({targetDate})</h3>
+            <h3 className="text-sm font-semibold mb-4">Item-Wise Demand Forecast &amp; 80% Likely Demand Range ({targetDate})</h3>
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={chartData}>
@@ -141,7 +141,7 @@ export const DemandForecastPage: React.FC = () => {
                     <th className="px-4 py-3 text-right">Point Forecast</th>
                     <th className="px-4 py-3 text-right">80% Interval</th>
                     <th className="px-4 py-3 text-left">Event Active</th>
-                    <th className="px-4 py-3 text-left">Censoring Status (AT-01)</th>
+                    <th className="px-4 py-3 text-left">Sell-Out Adjustment</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

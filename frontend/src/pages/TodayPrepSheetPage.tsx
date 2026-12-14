@@ -222,7 +222,7 @@ export const TodayPrepSheetPage: React.FC = () => {
               <Badge variant="emerald">Demo / Synthetic + Spot</Badge>
             </div>
             <p className="text-xs text-[#64748B] mt-0.5">
-              One-tap review of Newsvendor prep quantities, 80% prediction ranges, and NFR-01 shelf-life rules.
+              One-tap review of cost-balanced prep quantities, 80% likely demand ranges, and shelf-life safety rules.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -285,7 +285,7 @@ export const TodayPrepSheetPage: React.FC = () => {
               className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
             >
               <option value="Conservative">Conservative</option>
-              <option value="Balanced">Balanced (Newsvendor)</option>
+              <option value="Balanced">Balanced (Cost-Optimal)</option>
               <option value="High-Demand">High-Demand</option>
             </select>
           </div>
@@ -326,7 +326,7 @@ export const TodayPrepSheetPage: React.FC = () => {
       ) : visiblePlans.length === 0 ? (
         <EmptyState
           title={`No Prep Sheet Generated for ${planDate}`}
-          description="Click 'Generate Prep Sheet' above (signed in as Demo Manager) to run the ML forecaster and Newsvendor optimizer for this service date."
+          description="Click 'Generate Prep Sheet' above (signed in as Manager) to run the demand forecaster and prep optimizer for this service date."
           actionLabel="Generate Prep Sheet"
           onAction={handleGenerate}
         />

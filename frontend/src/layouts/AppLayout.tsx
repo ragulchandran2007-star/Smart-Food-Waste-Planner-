@@ -97,7 +97,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
             </div>
             <div>
               <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight">Smart Canteen</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">ML-05 Waste Planner</div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">Food Waste Planner</div>
             </div>
           </div>
           <button
@@ -141,9 +141,16 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-200/70 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 space-y-1">
-          <div className="font-semibold text-slate-700 dark:text-slate-200">Demo / Synthetic Mode</div>
-          <div>54d Synthetic + 2d Spot Counts</div>
+        <div className="p-4 border-t border-slate-200/70 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400 space-y-1.5">
+          <div className="font-semibold text-slate-700 dark:text-slate-200">Sample + Spot Data Mode</div>
+          <div>54d Sample + 2d Spot Counts</div>
+          <div className="pt-1 flex flex-wrap gap-2 text-[11px]">
+            <NavLink to="/privacy" className="hover:underline">Privacy</NavLink>
+            <span>·</span>
+            <NavLink to="/terms" className="hover:underline">Terms</NavLink>
+            <span>·</span>
+            <NavLink to="/food-safety" className="hover:underline">Food Safety</NavLink>
+          </div>
         </div>
       </aside>
 

@@ -1,5 +1,5 @@
 """
-Food-Safety & Shelf-Life Constraint Module (NFR-01)
+Food-Safety & Shelf-Life Constraint Module
 
 Centralizes all food-safety, perishability, and capacity constraints so cost
 optimization can never override shelf-life rules.
@@ -25,7 +25,7 @@ def apply_food_safety_constraints(
     upper_bound: float,
 ) -> SafetyConstraintResult:
     """
-    Enforce NFR-01 operational and food-safety bounds:
+    Enforce operational and food-safety bounds:
       1. Clamp to [min_prep_qty, max_prep_capacity].
       2. For High-perishability items with shelf_life_hours <= 4.0:
          - Hard cap at ceil(upper_bound * 1.05) to prevent unsafe holding.
@@ -46,14 +46,14 @@ def apply_food_safety_constraints(
         safety_cap = max(min_prep_qty, int(math.ceil(upper_bound * 1.05)))
         if qty > safety_cap:
             qty = safety_cap
-            reasons.append(f"NFR-01 High-perishability cap ({safety_cap} = 105% of upper bound for {shelf_life_hours}h shelf life)")
+            reasons.append(f"High-perishability cap ({safety_cap} = 105% of upper bound for {shelf_life_hours}h shelf life)")
         else:
             reasons.append(f"High-perishability check passed ({shelf_life_hours}h shelf life)")
     elif perishability == "Medium" and shelf_life_hours <= 5.0:
         med_cap = max(min_prep_qty, int(math.ceil(upper_bound * 1.15)))
         if qty > med_cap:
             qty = med_cap
-            reasons.append(f"NFR-01 Medium-perishability cap ({med_cap})")
+            reasons.append(f"Medium-perishability cap ({med_cap})")
 
     batch_suggestion = None
     if shelf_life_hours <= 4.0 and qty >= 50:

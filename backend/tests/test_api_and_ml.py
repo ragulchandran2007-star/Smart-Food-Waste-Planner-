@@ -233,7 +233,7 @@ def test_food_safety_nfr01_constraints():
     )
     # 105% of 120 = 126
     assert res.constrained_qty == 126
-    assert "NFR-01 High-perishability cap" in res.constraint_applied
+    assert "High-perishability cap" in res.constraint_applied
     assert res.batch_suggestion is not None and "two batches" in res.batch_suggestion
 
 

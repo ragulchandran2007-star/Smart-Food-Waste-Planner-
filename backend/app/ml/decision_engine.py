@@ -163,8 +163,8 @@ def recommend_preparation_quantity(
     )
 
     explanation = (
-        f"Policy={policy_name} | Empirical Newsvendor critical ratio={critical_ratio:.2f} "
-        f"(Cu=Rs.{c_underage:.1f}, Co=Rs.{c_overage:.1f}) -> Target fractile={target_fractile:.2f}. "
+        f"Policy={policy_name} | Cost-balanced target ratio={critical_ratio:.2f} "
+        f"(Shortage=Rs.{c_underage:.1f}, Over-prep=Rs.{c_overage:.1f}) -> Target service level={target_fractile:.2f}. "
         f"Constraint: {safety.constraint_applied}."
     )
     if safety.batch_suggestion:

@@ -198,4 +198,4 @@ def _build_report_table(
         ["Censored Stock-Out Rows", eda["censoring_summary"]["censored_count"]],
         ["Censored Rate (%)", eda["censoring_summary"]["censored_pct"]],
     ]
-    return "Data Quality & Reconciliation Report", "FR-01 and FR-03 audit metrics.", headers, rows
+    return "Data Quality & Reconciliation Report", "Inventory reconciliation and stock-out audit metrics.", headers, rows

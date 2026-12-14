@@ -268,7 +268,7 @@ export const LoginPage: React.FC = () => {
       <div className="relative lg:w-1/2 min-h-[260px] lg:min-h-screen bg-[#070B14] text-white overflow-hidden flex flex-col justify-between p-8 lg:p-12">
         <img
           src={loginHeroImg}
-          alt="Smart Canteen Food Waste Planner zero-waste harvest illustration"
+          alt="Smart Canteen Food Waste Planner sustainable kitchen harvest illustration"
           className="absolute inset-0 w-full h-full object-cover"
         />
         <div
@@ -295,7 +295,7 @@ export const LoginPage: React.FC = () => {
           <div className="text-lg text-slate-300 font-medium">Welcome to</div>
           <h1 className="text-3xl lg:text-4xl font-extrabold tracking-tight mt-1">Smart Food Waste Planner</h1>
           <p className="text-sm text-slate-400 mt-3 leading-relaxed">
-            Newsvendor Decision Analytics for zero-waste campus kitchens.
+            Cost-balanced demand forecasting &amp; prep planning for sustainable campus kitchens.
           </p>
         </div>
       </div>
@@ -484,6 +484,13 @@ export const LoginPage: React.FC = () => {
                 <button type="button" onClick={() => setMode("register")} className="text-blue-600 hover:underline font-semibold">
                   Sign up
                 </button>
+              </div>
+              <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-400">
+                <a href="/privacy" className="hover:underline">Privacy (Draft)</a>
+                <span>·</span>
+                <a href="/terms" className="hover:underline">Terms (Draft)</a>
+                <span>·</span>
+                <a href="/food-safety" className="hover:underline">Food-Safety Disclaimer (Draft)</a>
               </div>
             </>
           )}

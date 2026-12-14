@@ -62,7 +62,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title=settings.APP_NAME,
     version="2.0.0",
-    description="Cybernaut ML-05 Smart Canteen Food Waste Planner API",
+    description="Smart Canteen Food Waste Planner API",
     lifespan=lifespan,
 )
 
