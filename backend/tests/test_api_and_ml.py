@@ -5,13 +5,16 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from backend.app.core.config import get_settings
+from backend.app.core.security import hash_password
 from backend.app.database.init_db import seed_items_and_records
 from backend.app.database.session import Base, get_db
 from backend.app.main import app
 from backend.app.ml.censoring import evaluate_censoring_strategies
 from backend.app.ml.decision_engine import compute_newsvendor_expectations
 from backend.app.ml.food_safety import apply_food_safety_constraints
-from backend.app.models.entities import CostAssumption
+from backend.app.models.entities import CostAssumption, User
+from backend.app.services.csv_service import sanitize_csv_cell
 
 
 @pytest.fixture(scope="module")
@@ -22,6 +25,9 @@ def client(tmp_path_factory):
     Base.metadata.create_all(bind=engine)
 
     db = TestingSessionLocal()
+    settings = get_settings()
+    db.add(User(username=settings.DEMO_MANAGER_USER, password_hash=hash_password(settings.DEMO_MANAGER_PASSWORD), role="manager", is_active=True))
+    db.add(User(username=settings.DEMO_VIEWER_USER, password_hash=hash_password(settings.DEMO_VIEWER_PASSWORD), role="viewer", is_active=True))
     db.add(
         CostAssumption(
             name="Test Policy",
@@ -51,6 +57,22 @@ def client(tmp_path_factory):
     app.dependency_overrides.clear()
 
 
+@pytest.fixture(scope="module")
+def manager_headers(client: TestClient) -> dict:
+    settings = get_settings()
+    res = client.post("/api/v1/auth/login", json={"username": settings.DEMO_MANAGER_USER, "password": settings.DEMO_MANAGER_PASSWORD})
+    assert res.status_code == 200
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
+@pytest.fixture(scope="module")
+def viewer_headers(client: TestClient) -> dict:
+    settings = get_settings()
+    res = client.post("/api/v1/auth/login", json={"username": settings.DEMO_VIEWER_USER, "password": settings.DEMO_VIEWER_PASSWORD})
+    assert res.status_code == 200
+    return {"Authorization": f"Bearer {res.json()['access_token']}"}
+
+
 def test_health_and_dashboard(client: TestClient):
     res = client.get("/health")
     assert res.status_code == 200
@@ -65,9 +87,10 @@ def test_health_and_dashboard(client: TestClient):
     assert data["kpis"]["stock_out_count"] > 0
 
 
-def test_food_item_crud_and_validation(client: TestClient):
+def test_food_item_crud_and_validation(client: TestClient, manager_headers: dict):
     bad = client.post(
         "/api/v1/food-items",
+        headers=manager_headers,
         json={
             "item_code": "ITEM-BAD",
             "name": "Bad Item",
@@ -86,6 +109,7 @@ def test_food_item_crud_and_validation(client: TestClient):
 
     ok = client.post(
         "/api/v1/food-items",
+        headers=manager_headers,
         json={
             "item_code": "ITEM-099",
             "name": "Poha Plate",
@@ -103,17 +127,18 @@ def test_food_item_crud_and_validation(client: TestClient):
     assert ok.status_code == 201
     item_id = ok.json()["id"]
 
-    upd = client.put(f"/api/v1/food-items/{item_id}", json={"selling_price": 38})
+    upd = client.put(f"/api/v1/food-items/{item_id}", headers=manager_headers, json={"selling_price": 38})
     assert upd.status_code == 200
     assert upd.json()["selling_price"] == 38
 
-    deact = client.delete(f"/api/v1/food-items/{item_id}")
+    deact = client.delete(f"/api/v1/food-items/{item_id}", headers=manager_headers)
     assert deact.status_code == 200
 
 
-def test_reconciliation_and_csv_import_export(client: TestClient):
+def test_reconciliation_and_csv_import_export(client: TestClient, manager_headers: dict):
     rec = client.post(
         "/api/v1/daily-records",
+        headers=manager_headers,
         json={
             "service_date": "2026-12-07",
             "meal_slot": "Lunch",
@@ -137,11 +162,11 @@ def test_reconciliation_and_csv_import_export(client: TestClient):
         "service_date,meal_slot,item_id,units_prepared,units_sold,leftover_units,other_disposal_units,stock_out_flag,day_type,event_flag\n"
         "2026-12-07,Breakfast,ITEM-001,90,90,0,0,true,Weekday,false\n"
     ).encode("utf-8")
-    prev = client.post("/api/v1/daily-records/import/preview", files={"file": ("test.csv", csv_body, "text/csv")})
+    prev = client.post("/api/v1/daily-records/import/preview", headers=manager_headers, files={"file": ("test.csv", csv_body, "text/csv")})
     assert prev.status_code == 200
     assert prev.json()["valid_rows"] == 1
 
-    comm = client.post("/api/v1/daily-records/import/commit", files={"file": ("test.csv", csv_body, "text/csv")})
+    comm = client.post("/api/v1/daily-records/import/commit", headers=manager_headers, files={"file": ("test.csv", csv_body, "text/csv")})
     assert comm.status_code == 200
     assert comm.json()["inserted_rows"] == 1
 
@@ -150,22 +175,23 @@ def test_reconciliation_and_csv_import_export(client: TestClient):
     assert "service_date,meal_slot,item_id" in exp.text
 
 
-def test_censoring_comparison_and_at01_em_higher_than_naive(client: TestClient):
+def test_censoring_comparison_and_at01_em_higher_than_naive(client: TestClient, manager_headers: dict):
     # Verify 3-strategy censoring evaluation against ground truth
     comp_df = evaluate_censoring_strategies()
     assert set(comp_df["strategy"]) == {"naive", "exclude_censored", "em_censored_imputation"}
 
     # Train naive first and generate plan for ITEM-004 (Chicken Biryani)
-    naive_res = client.post("/api/v1/ml/train", json={"censoring_strategy": "naive"})
+    naive_res = client.post("/api/v1/ml/train", headers=manager_headers, json={"censoring_strategy": "naive"})
     assert naive_res.status_code == 200
     naive_plan = client.post(
         "/api/v1/planner/generate",
+        headers=manager_headers,
         json={"plan_date": "2026-12-08", "policy_name": "Balanced"},
     ).json()
     biryani_naive = next(p for p in naive_plan if p["item_code"] == "ITEM-004")
 
     # Train EM censoring-aware model and verify higher recommended prep & censoring badge
-    em_res = client.post("/api/v1/ml/train", json={"censoring_strategy": "em_censored_imputation"})
+    em_res = client.post("/api/v1/ml/train", headers=manager_headers, json={"censoring_strategy": "em_censored_imputation"})
     assert em_res.status_code == 200
     mv = em_res.json()
     assert mv["is_active"] is True
@@ -173,6 +199,7 @@ def test_censoring_comparison_and_at01_em_higher_than_naive(client: TestClient):
 
     em_plan = client.post(
         "/api/v1/planner/generate",
+        headers=manager_headers,
         json={"plan_date": "2026-12-08", "policy_name": "Balanced"},
     ).json()
     biryani_em = next(p for p in em_plan if p["item_code"] == "ITEM-004")
@@ -183,10 +210,11 @@ def test_censoring_comparison_and_at01_em_higher_than_naive(client: TestClient):
     assert biryani_em["recommended_qty"] >= biryani_naive["recommended_qty"]
 
 
-def test_at02_event_cancellation_directional_and_selective(client: TestClient):
+def test_at02_event_cancellation_directional_and_selective(client: TestClient, manager_headers: dict):
     # 2026-12-09 has Planned 'Annual Cultural Fest Day 1' affecting Lunch,Snacks (+30%)
     plan_before = client.post(
         "/api/v1/planner/generate",
+        headers=manager_headers,
         json={"plan_date": "2026-12-09", "policy_name": "Balanced"},
     )
     assert plan_before.status_code == 200
@@ -194,12 +222,13 @@ def test_at02_event_cancellation_directional_and_selective(client: TestClient):
 
     events = client.get("/api/v1/events?status_filter=Planned").json()
     fest = next(e for e in events if e["event_date"] == "2026-12-09")
-    canc = client.post(f"/api/v1/events/{fest['id']}/cancel")
+    canc = client.post(f"/api/v1/events/{fest['id']}/cancel", headers=manager_headers)
     assert canc.status_code == 200
     assert canc.json()["status"] == "Cancelled"
 
     plan_after = client.post(
         "/api/v1/planner/generate",
+        headers=manager_headers,
         json={"plan_date": "2026-12-09", "policy_name": "Balanced"},
     )
     assert plan_after.status_code == 200
@@ -215,7 +244,7 @@ def test_at02_event_cancellation_directional_and_selective(client: TestClient):
     assert after_map["ITEM-001"]["recommended_qty"] == before_map["ITEM-001"]["recommended_qty"]
 
 
-def test_at03_shortage_penalty_monotonic_and_override(client: TestClient):
+def test_at03_shortage_penalty_monotonic_and_override(client: TestClient, manager_headers: dict):
     sens = client.get("/api/v1/simulator/sensitivity?eval_penalty=25&horizon_days=30")
     assert sens.status_code == 200
     curve = sens.json()["curve"]
@@ -230,6 +259,7 @@ def test_at03_shortage_penalty_monotonic_and_override(client: TestClient):
     target_plan = plans[0]
     ov = client.post(
         f"/api/v1/planner/plans/{target_plan['id']}/override",
+        headers=manager_headers,
         json={"final_qty": target_plan["recommended_qty"] + 10, "reason": "Hostel mess closed tonight", "manager_name": "Chef Ravi"},
     )
     assert ov.status_code == 200
@@ -269,13 +299,13 @@ def test_food_safety_nfr01_constraints():
     assert res.batch_suggestion is not None and "two batches" in res.batch_suggestion
 
 
-def test_mentor_holdout_scoring_and_pdf_reports(client: TestClient):
+def test_mentor_holdout_scoring_and_pdf_reports(client: TestClient, manager_headers: dict):
     holdout_csv = (
         "service_date,meal_slot,item_code,units_sold,is_censored\n"
         "2026-12-08,Lunch,ITEM-004,122,false\n"
         "2026-12-08,Breakfast,ITEM-001,95,false\n"
     ).encode("utf-8")
-    mh = client.post("/api/v1/ml/mentor-holdout", files={"file": ("mentor_holdout.csv", holdout_csv, "text/csv")})
+    mh = client.post("/api/v1/ml/mentor-holdout", headers=manager_headers, files={"file": ("mentor_holdout.csv", holdout_csv, "text/csv")})
     assert mh.status_code == 200
     assert mh.json()["rows_scored"] == 2
     assert "mae" in mh.json()["metrics"]
@@ -284,3 +314,24 @@ def test_mentor_holdout_scoring_and_pdf_reports(client: TestClient):
     assert pdf.status_code == 200
     assert pdf.headers["content-type"] == "application/pdf"
     assert pdf.content[:4] == b"%PDF"
+
+
+def test_auth_roles_error_schema_and_csv_sanitization(client: TestClient, manager_headers: dict, viewer_headers: dict):
+    # Unauthenticated write -> 401 with consistent error schema + X-Request-ID
+    unauth = client.post("/api/v1/food-items", json={})
+    assert unauth.status_code == 401
+    assert "X-Request-ID" in unauth.headers
+    assert unauth.json()["error"]["code"] == "HTTP_401"
+
+    # Viewer role write -> 403
+    forb = client.post("/api/v1/planner/generate", headers=viewer_headers, json={"plan_date": "2026-12-09", "policy_name": "Balanced"})
+    assert forb.status_code == 403
+
+    me = client.get("/api/v1/auth/me", headers=manager_headers)
+    assert me.status_code == 200
+    assert me.json()["role"] == "manager"
+
+    # CSV formula injection protection
+    assert sanitize_csv_cell("=CMD()") == "'=CMD()"
+    assert sanitize_csv_cell("+1+1") == "'+1+1"
+    assert sanitize_csv_cell("Masala Dosa") == "Masala Dosa"

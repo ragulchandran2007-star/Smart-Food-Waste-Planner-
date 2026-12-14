@@ -7,10 +7,17 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
+from backend.app.core.rate_limit import rate_limit_upload
+from backend.app.core.security import require_manager
 from backend.app.database.session import get_db
-from backend.app.models.entities import DailyRecord, DataImportJob, FoodItem
+from backend.app.ml.feature_cache import invalidate_feature_cache
+from backend.app.models.entities import DailyRecord, DataImportJob, FoodItem, User
 from backend.app.schemas.schemas import DailyRecordCreate, DailyRecordOut, DailyRecordUpdate
-from backend.app.services.csv_service import commit_csv_import, parse_and_validate_csv
+from backend.app.services.csv_service import (
+    commit_csv_import,
+    parse_and_validate_csv,
+    sanitize_csv_cell,
+)
 from backend.app.services.reconciliation import (
     compute_reconciliation,
     detect_stock_out_censoring,
@@ -90,7 +97,11 @@ def list_daily_records(
 
 
 @router.post("", response_model=DailyRecordOut, status_code=status.HTTP_201_CREATED)
-def create_daily_record(payload: DailyRecordCreate, db: Session = Depends(get_db)):
+def create_daily_record(
+    payload: DailyRecordCreate,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     item = db.query(FoodItem).filter(FoodItem.id == payload.item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Referenced food item not found.")
@@ -131,11 +142,17 @@ def create_daily_record(payload: DailyRecordCreate, db: Session = Depends(get_db
     )
     db.commit()
     db.refresh(rec)
+    invalidate_feature_cache()
     return _to_out(rec, item)
 
 
 @router.put("/{record_id}", response_model=DailyRecordOut)
-def update_daily_record(record_id: int, payload: DailyRecordUpdate, db: Session = Depends(get_db)):
+def update_daily_record(
+    record_id: int,
+    payload: DailyRecordUpdate,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     rec = db.query(DailyRecord).filter(DailyRecord.id == record_id).first()
     if not rec:
         raise HTTPException(status_code=404, detail="Daily record not found.")
@@ -153,11 +170,16 @@ def update_daily_record(record_id: int, payload: DailyRecordUpdate, db: Session 
     log_audit(db, "UPDATE_DAILY_RECORD", "DailyRecord", rec.id, f"Updated record {rec.service_date} {item.name} (closure={rec.is_closure_day}).")
     db.commit()
     db.refresh(rec)
+    invalidate_feature_cache()
     return _to_out(rec, item)
 
 
-@router.post("/import/preview")
-async def preview_csv_import(file: UploadFile = File(...), db: Session = Depends(get_db)):
+@router.post("/import/preview", dependencies=[Depends(rate_limit_upload)])
+async def preview_csv_import(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only .csv files are permitted.")
     content = await file.read()
@@ -171,8 +193,12 @@ async def preview_csv_import(file: UploadFile = File(...), db: Session = Depends
     return {k: v for k, v in parsed.items() if k != "all_valid_parsed"}
 
 
-@router.post("/import/commit")
-async def commit_csv_import_endpoint(file: UploadFile = File(...), db: Session = Depends(get_db)):
+@router.post("/import/commit", dependencies=[Depends(rate_limit_upload)])
+async def commit_csv_import_endpoint(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only .csv files are permitted.")
     content = await file.read()
@@ -181,6 +207,7 @@ async def commit_csv_import_endpoint(file: UploadFile = File(...), db: Session =
     try:
         parsed = parse_and_validate_csv(db, content, file.filename)
         job = commit_csv_import(db, parsed)
+        invalidate_feature_cache()
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {
@@ -221,11 +248,15 @@ def export_daily_records_csv(db: Session = Depends(get_db)):
     for rec, item in rows:
         writer.writerow(
             [
-                rec.service_date.isoformat(), rec.meal_slot, item.item_code, item.name,
+                sanitize_csv_cell(rec.service_date.isoformat()),
+                sanitize_csv_cell(rec.meal_slot),
+                sanitize_csv_cell(item.item_code),
+                sanitize_csv_cell(item.name),
                 rec.units_prepared, rec.units_sold, rec.leftover_units, rec.other_disposal_units,
-                rec.reconciliation_status, rec.reconciliation_diff, rec.stock_out_flag,
-                rec.stock_out_time or "", rec.is_censored, rec.price_band, rec.event_flag,
-                rec.day_type, rec.is_closure_day, rec.data_source, rec.notes or "",
+                sanitize_csv_cell(rec.reconciliation_status), rec.reconciliation_diff, rec.stock_out_flag,
+                sanitize_csv_cell(rec.stock_out_time or ""), rec.is_censored, sanitize_csv_cell(rec.price_band),
+                rec.event_flag, sanitize_csv_cell(rec.day_type), rec.is_closure_day,
+                sanitize_csv_cell(rec.data_source), sanitize_csv_cell(rec.notes or ""),
             ]
         )
     buf.seek(0)

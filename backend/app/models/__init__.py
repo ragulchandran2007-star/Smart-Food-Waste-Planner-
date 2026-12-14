@@ -11,6 +11,8 @@ from backend.app.models.entities import (
     Prediction,
     PreparationPlan,
     SimulationResult,
+    TrainingJob,
+    User,
 )
 
 __all__ = [
@@ -26,4 +28,6 @@ __all__ = [
     "Prediction",
     "PreparationPlan",
     "SimulationResult",
+    "TrainingJob",
+    "User",
 ]

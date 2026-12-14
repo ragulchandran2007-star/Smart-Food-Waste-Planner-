@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from backend.app.analytics.eda_service import compute_eda_report, generate_eda_figures
+from backend.app.core.security import require_manager
 from backend.app.database.session import get_db
 from backend.app.models.entities import (
     CostAssumption,
@@ -17,8 +18,9 @@ from backend.app.models.entities import (
     ModelVersion,
     PreparationPlan,
     SimulationResult,
+    User,
 )
-from backend.app.services.csv_service import generate_pdf_report_bytes
+from backend.app.services.csv_service import generate_pdf_report_bytes, sanitize_csv_cell
 
 router = APIRouter(prefix="/reports", tags=["Analytics & Reports"])
 
@@ -29,7 +31,7 @@ def get_eda_and_data_quality(db: Session = Depends(get_db)):
 
 
 @router.post("/eda/figures")
-def create_eda_figures(db: Session = Depends(get_db)):
+def create_eda_figures(db: Session = Depends(get_db), _manager: User = Depends(require_manager)):
     paths = generate_eda_figures(db)
     return {"generated": len(paths), "files": paths}
 
@@ -54,8 +56,8 @@ def generate_report_data(
     if export_format == "csv":
         buf = io.StringIO()
         writer = csv.writer(buf)
-        writer.writerow(headers)
-        writer.writerows(rows)
+        writer.writerow([sanitize_csv_cell(h) for h in headers])
+        writer.writerows([[sanitize_csv_cell(c) for c in r] for r in rows])
         buf.seek(0)
         return StreamingResponse(
             iter([buf.getvalue()]),

@@ -1,17 +1,20 @@
-import json
-from datetime import date
+import uuid
+from datetime import date, datetime, timezone
 from typing import List, Optional
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session, joinedload
 
-from backend.app.database.session import get_db
+from backend.app.core.logging_config import logger
+from backend.app.core.rate_limit import rate_limit_train, rate_limit_upload
+from backend.app.core.security import require_manager
+from backend.app.database.session import SessionLocal, get_db
 from backend.app.ml.censoring import evaluate_censoring_strategies
 from backend.app.ml.forecaster import (
     generate_forecasts_for_date,
     score_mentor_holdout_csv,
     train_and_evaluate_models,
 )
-from backend.app.models.entities import FoodItem, ModelVersion, Prediction
+from backend.app.models.entities import FoodItem, ModelVersion, Prediction, TrainingJob, User
 from backend.app.schemas.schemas import (
     ForecastRequest,
     ModelVersionOut,
@@ -22,8 +25,37 @@ from backend.app.schemas.schemas import (
 router = APIRouter(prefix="/ml", tags=["Machine Learning"])
 
 
-@router.post("/train", response_model=ModelVersionOut)
-def train_model_endpoint(payload: TrainModelRequest, db: Session = Depends(get_db)):
+def _run_training_background(job_id: str, censoring_strategy: str) -> None:
+    db = SessionLocal()
+    try:
+        job = db.query(TrainingJob).filter(TrainingJob.id == job_id).first()
+        if job:
+            job.status = "running"
+            db.commit()
+        mv = train_and_evaluate_models(db, censoring_strategy=censoring_strategy)
+        if job:
+            job.status = "completed"
+            job.model_version_id = mv.id
+            job.finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            db.commit()
+    except Exception as exc:
+        logger.exception("Background training job %s failed", job_id)
+        job = db.query(TrainingJob).filter(TrainingJob.id == job_id).first()
+        if job:
+            job.status = "failed"
+            job.error_message = str(exc)
+            job.finished_at = datetime.now(timezone.utc).replace(tzinfo=None)
+            db.commit()
+    finally:
+        db.close()
+
+
+@router.post("/train", response_model=ModelVersionOut, dependencies=[Depends(rate_limit_train)])
+def train_model_endpoint(
+    payload: TrainModelRequest,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     try:
         mv = train_and_evaluate_models(db, censoring_strategy=payload.censoring_strategy)
         return (
@@ -38,16 +70,47 @@ def train_model_endpoint(payload: TrainModelRequest, db: Session = Depends(get_d
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+@router.post("/train/async", dependencies=[Depends(rate_limit_train)])
+def train_model_async_endpoint(
+    payload: TrainModelRequest,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
+    """Launch model training as a background job and poll status via /ml/train/jobs/{job_id}."""
+    job_id = uuid.uuid4().hex[:12]
+    job = TrainingJob(id=job_id, censoring_strategy=payload.censoring_strategy, status="queued")
+    db.add(job)
+    db.commit()
+    background_tasks.add_task(_run_training_background, job_id, payload.censoring_strategy)
+    return {"job_id": job_id, "status": "queued", "censoring_strategy": payload.censoring_strategy}
+
+
+@router.get("/train/jobs/{job_id}")
+def get_training_job_status(job_id: str, db: Session = Depends(get_db)):
+    job = db.query(TrainingJob).filter(TrainingJob.id == job_id).first()
+    if not job:
+        raise HTTPException(status_code=404, detail="Training job not found.")
+    return {
+        "job_id": job.id,
+        "status": job.status,
+        "censoring_strategy": job.censoring_strategy,
+        "model_version_id": job.model_version_id,
+        "error_message": job.error_message,
+        "started_at": job.started_at.isoformat(),
+        "finished_at": job.finished_at.isoformat() if job.finished_at else None,
+    }
+
+
 @router.get("/models/active", response_model=Optional[ModelVersionOut])
 def get_active_model(db: Session = Depends(get_db)):
-    mv = (
+    return (
         db.query(ModelVersion)
         .options(joinedload(ModelVersion.metrics))
         .filter(ModelVersion.is_active == True)
         .order_by(ModelVersion.trained_at.desc())
         .first()
     )
-    return mv
 
 
 @router.get("/models/history", response_model=List[ModelVersionOut])
@@ -62,7 +125,11 @@ def list_model_history(db: Session = Depends(get_db)):
 
 
 @router.post("/forecast", response_model=List[PredictionOut])
-def generate_forecast_endpoint(payload: ForecastRequest, db: Session = Depends(get_db)):
+def generate_forecast_endpoint(
+    payload: ForecastRequest,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     try:
         preds = generate_forecasts_for_date(
             db,
@@ -130,8 +197,12 @@ def list_forecasts(
     ]
 
 
-@router.post("/mentor-holdout")
-async def mentor_holdout_score(file: UploadFile = File(...), db: Session = Depends(get_db)):
+@router.post("/mentor-holdout", dependencies=[Depends(rate_limit_upload)])
+async def mentor_holdout_score(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=400, detail="Only .csv files are permitted.")
     content = await file.read()

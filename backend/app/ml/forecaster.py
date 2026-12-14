@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
 from backend.app.ml.censoring import apply_censoring_strategy
+from backend.app.ml.feature_cache import get_cached_features, set_cached_features
 from backend.app.models.entities import (
     DailyRecord,
     Event,
@@ -139,6 +140,11 @@ def _build_feature_dataframe(
     db: Session,
     censoring_strategy: str = "em_censored_imputation",
 ) -> pd.DataFrame:
+    cached = get_cached_features(censoring_strategy)
+    if cached is not None:
+        _, cached_df = cached
+        return cached_df
+
     records = (
         db.query(DailyRecord, FoodItem)
         .join(FoodItem, DailyRecord.item_id == FoodItem.id)
@@ -212,6 +218,7 @@ def _build_feature_dataframe(
     df["week_of_year"] = df["service_date_dt"].dt.isocalendar().week.astype(int)
     df["is_weekend"] = (df["day_of_week"] >= 5).astype(int)
 
+    set_cached_features(censoring_strategy, df)
     return df
 
 

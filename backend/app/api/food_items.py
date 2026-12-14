@@ -2,8 +2,10 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from backend.app.core.security import require_manager
 from backend.app.database.session import get_db
-from backend.app.models.entities import FoodItem
+from backend.app.ml.feature_cache import invalidate_feature_cache
+from backend.app.models.entities import FoodItem, User
 from backend.app.schemas.schemas import FoodItemCreate, FoodItemOut, FoodItemUpdate
 from backend.app.services.reconciliation import log_audit
 
@@ -34,7 +36,11 @@ def list_food_items(
 
 
 @router.post("", response_model=FoodItemOut, status_code=status.HTTP_201_CREATED)
-def create_food_item(payload: FoodItemCreate, db: Session = Depends(get_db)):
+def create_food_item(
+    payload: FoodItemCreate,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     if db.query(FoodItem).filter((FoodItem.item_code == payload.item_code) | (FoodItem.name == payload.name)).first():
         raise HTTPException(status_code=400, detail="Food item with this code or name already exists.")
     item = FoodItem(**payload.model_dump())
@@ -43,6 +49,7 @@ def create_food_item(payload: FoodItemCreate, db: Session = Depends(get_db)):
     log_audit(db, "CREATE_FOOD_ITEM", "FoodItem", item.item_code, f"Created {item.name} ({item.meal_slot}).")
     db.commit()
     db.refresh(item)
+    invalidate_feature_cache()
     return item
 
 
@@ -55,7 +62,12 @@ def get_food_item(item_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("/{item_id}", response_model=FoodItemOut)
-def update_food_item(item_id: int, payload: FoodItemUpdate, db: Session = Depends(get_db)):
+def update_food_item(
+    item_id: int,
+    payload: FoodItemUpdate,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     item = db.query(FoodItem).filter(FoodItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Food item not found.")
@@ -69,11 +81,17 @@ def update_food_item(item_id: int, payload: FoodItemUpdate, db: Session = Depend
     log_audit(db, "UPDATE_FOOD_ITEM", "FoodItem", item.item_code, f"Updated {item.name}: {list(updates.keys())}.")
     db.commit()
     db.refresh(item)
+    invalidate_feature_cache()
     return item
 
 
 @router.delete("/{item_id}")
-def deactivate_or_delete_food_item(item_id: int, hard_delete: bool = False, db: Session = Depends(get_db)):
+def deactivate_or_delete_food_item(
+    item_id: int,
+    hard_delete: bool = False,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     item = db.query(FoodItem).filter(FoodItem.id == item_id).first()
     if not item:
         raise HTTPException(status_code=404, detail="Food item not found.")
@@ -84,4 +102,5 @@ def deactivate_or_delete_food_item(item_id: int, hard_delete: bool = False, db: 
         item.is_active = False
         log_audit(db, "DEACTIVATE_FOOD_ITEM", "FoodItem", item.item_code, f"Deactivated {item.name}.")
     db.commit()
+    invalidate_feature_cache()
     return {"status": "ok", "item_id": item_id, "hard_delete": hard_delete}

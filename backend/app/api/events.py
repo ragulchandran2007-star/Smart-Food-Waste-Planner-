@@ -2,8 +2,10 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from backend.app.core.security import require_manager
 from backend.app.database.session import get_db
-from backend.app.models.entities import Event
+from backend.app.ml.feature_cache import invalidate_feature_cache
+from backend.app.models.entities import Event, User
 from backend.app.schemas.schemas import EventCreate, EventOut, EventUpdate
 from backend.app.services.reconciliation import log_audit
 
@@ -19,18 +21,28 @@ def list_events(status_filter: Optional[str] = None, db: Session = Depends(get_d
 
 
 @router.post("", response_model=EventOut, status_code=status.HTTP_201_CREATED)
-def create_event(payload: EventCreate, db: Session = Depends(get_db)):
+def create_event(
+    payload: EventCreate,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     ev = Event(**payload.model_dump())
     db.add(ev)
     db.flush()
     log_audit(db, "CREATE_EVENT", "Event", ev.id, f"Added {ev.event_type} '{ev.title}' on {ev.event_date}.")
     db.commit()
     db.refresh(ev)
+    invalidate_feature_cache()
     return ev
 
 
 @router.put("/{event_id}", response_model=EventOut)
-def update_event(event_id: int, payload: EventUpdate, db: Session = Depends(get_db)):
+def update_event(
+    event_id: int,
+    payload: EventUpdate,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     ev = db.query(Event).filter(Event.id == event_id).first()
     if not ev:
         raise HTTPException(status_code=404, detail="Event not found.")
@@ -39,11 +51,16 @@ def update_event(event_id: int, payload: EventUpdate, db: Session = Depends(get_
     log_audit(db, "UPDATE_EVENT", "Event", ev.id, f"Updated event '{ev.title}' (status={ev.status}, date={ev.event_date}).")
     db.commit()
     db.refresh(ev)
+    invalidate_feature_cache()
     return ev
 
 
 @router.post("/{event_id}/cancel", response_model=EventOut)
-def cancel_event(event_id: int, db: Session = Depends(get_db)):
+def cancel_event(
+    event_id: int,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     """AT-02: Cancel a planned event so demand forecasts & prep plans respond."""
     ev = db.query(Event).filter(Event.id == event_id).first()
     if not ev:
@@ -52,4 +69,5 @@ def cancel_event(event_id: int, db: Session = Depends(get_db)):
     log_audit(db, "CANCEL_EVENT", "Event", ev.id, f"Cancelled event '{ev.title}' on {ev.event_date}.")
     db.commit()
     db.refresh(ev)
+    invalidate_feature_cache()
     return ev

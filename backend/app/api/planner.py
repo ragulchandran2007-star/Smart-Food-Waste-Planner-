@@ -3,6 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from backend.app.core.security import require_manager
 from backend.app.database.session import get_db
 from backend.app.ml.decision_engine import (
     _fallback_empirical_residuals,
@@ -16,6 +17,7 @@ from backend.app.models.entities import (
     ManagerOverride,
     Prediction,
     PreparationPlan,
+    User,
 )
 from backend.app.schemas.schemas import (
     CostAssumptionOut,
@@ -62,7 +64,11 @@ def _plan_to_out(plan: PreparationPlan, item: FoodItem, pred: Optional[Predictio
 
 
 @router.post("/generate", response_model=List[PreparationPlanOut])
-def generate_preparation_plan(payload: GeneratePlanRequest, db: Session = Depends(get_db)):
+def generate_preparation_plan(
+    payload: GeneratePlanRequest,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     assumption = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
     if not assumption:
         raise HTTPException(status_code=500, detail="Active cost assumption profile not configured.")
@@ -151,7 +157,12 @@ def list_preparation_plans(
 
 
 @router.post("/plans/{plan_id}/override", response_model=PreparationPlanOut)
-def override_preparation_plan(plan_id: int, payload: OverrideRequest, db: Session = Depends(get_db)):
+def override_preparation_plan(
+    plan_id: int,
+    payload: OverrideRequest,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     plan = db.query(PreparationPlan).filter(PreparationPlan.id == plan_id).first()
     if not plan:
         raise HTTPException(status_code=404, detail="Preparation plan not found.")
@@ -246,7 +257,11 @@ def get_cost_assumptions(db: Session = Depends(get_db)):
 
 
 @router.put("/assumptions", response_model=CostAssumptionOut)
-def update_cost_assumptions(payload: CostAssumptionUpdate, db: Session = Depends(get_db)):
+def update_cost_assumptions(
+    payload: CostAssumptionUpdate,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     obj = db.query(CostAssumption).filter(CostAssumption.is_active == True).first()
     if not obj:
         raise HTTPException(status_code=404, detail="Cost assumptions not found.")

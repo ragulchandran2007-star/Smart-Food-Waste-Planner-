@@ -5,12 +5,14 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
+from backend.app.core.security import hash_password
 from backend.app.database.session import Base, SessionLocal, engine
 from backend.app.models.entities import (
     CostAssumption,
     DailyRecord,
     Event,
     FoodItem,
+    User,
 )
 from backend.app.services.reconciliation import (
     compute_reconciliation,
@@ -29,6 +31,25 @@ def init_database(seed_if_empty: bool = True) -> None:
 
     db = SessionLocal()
     try:
+        if db.query(User).count() == 0:
+            db.add(
+                User(
+                    username=settings.DEMO_MANAGER_USER,
+                    password_hash=hash_password(settings.DEMO_MANAGER_PASSWORD),
+                    role="manager",
+                    is_active=True,
+                )
+            )
+            db.add(
+                User(
+                    username=settings.DEMO_VIEWER_USER,
+                    password_hash=hash_password(settings.DEMO_VIEWER_PASSWORD),
+                    role="viewer",
+                    is_active=True,
+                )
+            )
+            db.commit()
+
         if db.query(CostAssumption).count() == 0:
             db.add(
                 CostAssumption(

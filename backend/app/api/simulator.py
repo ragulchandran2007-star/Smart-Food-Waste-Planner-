@@ -5,15 +5,20 @@ from backend.app.analytics.cost_simulator import (
     run_penalty_sensitivity_curve,
     run_three_policy_simulation,
 )
+from backend.app.core.security import require_manager
 from backend.app.database.session import get_db
-from backend.app.models.entities import SimulationResult
+from backend.app.models.entities import SimulationResult, User
 from backend.app.schemas.schemas import SimulationRequest, SimulationResponse
 
 router = APIRouter(prefix="/simulator", tags=["Cost Simulator"])
 
 
 @router.post("/run", response_model=SimulationResponse)
-def run_simulation(payload: SimulationRequest, db: Session = Depends(get_db)):
+def run_simulation(
+    payload: SimulationRequest,
+    db: Session = Depends(get_db),
+    _manager: User = Depends(require_manager),
+):
     return run_three_policy_simulation(
         db=db,
         shortage_penalty_per_unit=payload.shortage_penalty_per_unit,

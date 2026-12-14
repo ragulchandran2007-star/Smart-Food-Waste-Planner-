@@ -1,9 +1,13 @@
+import time
+import uuid
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from backend.app.api import (
+    auth,
     daily_records,
     dashboard,
     events,
@@ -14,6 +18,7 @@ from backend.app.api import (
     simulator,
 )
 from backend.app.core.config import get_settings
+from backend.app.core.logging_config import logger, request_id_ctx
 from backend.app.database.init_db import init_database
 from backend.app.database.session import SessionLocal
 from backend.app.ml.forecaster import train_and_evaluate_models
@@ -24,23 +29,28 @@ settings = get_settings()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    init_database(seed_if_empty=True)
-    # Ensure at least one trained model exists on first boot so forecasts/planner work immediately
-    db = SessionLocal()
+    app.state.model_ready = False
+    app.state.startup_error = None
     try:
-        if db.query(ModelVersion).filter(ModelVersion.is_active == True).count() == 0:
-            try:
-                train_and_evaluate_models(db)
-            except Exception:
-                pass
-    finally:
-        db.close()
+        init_database(seed_if_empty=True)
+        db = SessionLocal()
+        try:
+            active = db.query(ModelVersion).filter(ModelVersion.is_active == True).first()
+            if active is None:
+                active = train_and_evaluate_models(db)
+            app.state.model_ready = active is not None
+        finally:
+            db.close()
+    except Exception as exc:
+        logger.exception("Startup initialization failed: %s", exc)
+        app.state.model_ready = False
+        app.state.startup_error = "Model or database initialization failed."
     yield
 
 
 app = FastAPI(
     title=settings.APP_NAME,
-    version="1.0.0",
+    version="2.0.0",
     description="Cybernaut ML-05 Smart Canteen Food Waste Planner API",
     lifespan=lifespan,
 )
@@ -54,20 +64,91 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def request_id_and_logging_middleware(request: Request, call_next):
+    req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+    token = request_id_ctx.set(req_id)
+    start = time.monotonic()
+    try:
+        response = await call_next(request)
+        elapsed_ms = round((time.monotonic() - start) * 1000, 1)
+        response.headers["X-Request-ID"] = req_id
+        logger.info("%s %s -> %s (%sms)", request.method, request.url.path, response.status_code, elapsed_ms)
+        return response
+    finally:
+        request_id_ctx.reset(token)
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    req_id = request_id_ctx.get()
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "detail": exc.detail,
+            "error": {
+                "code": f"HTTP_{exc.status_code}",
+                "message": exc.detail,
+                "request_id": req_id,
+            },
+        },
+        headers=exc.headers,
+    )
+
+
 @app.exception_handler(Exception)
 async def safe_global_exception_handler(request: Request, exc: Exception):
-    # Never expose internal stack traces to the frontend
+    req_id = request_id_ctx.get()
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    msg = "An unexpected internal server error occurred. Please check server logs."
     return JSONResponse(
         status_code=500,
-        content={"detail": "An unexpected internal server error occurred. Please check server logs."},
+        content={
+            "detail": msg,
+            "error": {
+                "code": "INTERNAL_SERVER_ERROR",
+                "message": msg,
+                "request_id": req_id,
+            },
+        },
     )
 
 
 @app.get("/health")
 def health_check():
+    """Liveness probe."""
     return {"status": "healthy", "app": settings.APP_NAME}
 
 
+@app.get("/ready")
+def readiness_check():
+    """Readiness probe: verifies DB connectivity and active ML model availability."""
+    db_ok = False
+    model_ok = False
+    db = SessionLocal()
+    try:
+        db.execute(text("SELECT 1"))
+        db_ok = True
+        model_ok = db.query(ModelVersion).filter(ModelVersion.is_active == True).count() > 0
+    except Exception as exc:
+        logger.warning("Readiness check failed: %s", exc)
+    finally:
+        db.close()
+
+    if not (db_ok and model_ok):
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "not_ready",
+                "database": db_ok,
+                "model_ready": model_ok,
+                "error": getattr(app.state, "startup_error", None) or "Model not ready",
+            },
+        )
+    return {"status": "ready", "database": True, "model_ready": True}
+
+
+app.include_router(auth.router, prefix=settings.API_V1_PREFIX)
 app.include_router(dashboard.router, prefix=settings.API_V1_PREFIX)
 app.include_router(food_items.router, prefix=settings.API_V1_PREFIX)
 app.include_router(daily_records.router, prefix=settings.API_V1_PREFIX)

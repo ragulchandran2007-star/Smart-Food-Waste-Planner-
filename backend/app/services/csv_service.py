@@ -27,6 +27,14 @@ REQUIRED_CSV_COLUMNS = {
 }
 
 
+def sanitize_csv_cell(value: Any) -> str:
+    """Prevent CSV formula injection (=, +, -, @, tab, CR) in exported spreadsheets."""
+    s = "" if value is None else str(value)
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return f"'{s}"
+    return s
+
+
 def _parse_bool(val: Any) -> bool:
     if isinstance(val, bool):
         return val
