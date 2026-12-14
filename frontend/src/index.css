@@ -8,18 +8,18 @@
   --sc-emerald-deep: #059669;
   --sc-amber: #d97706;
   --sc-danger: #dc2626;
-  --sc-bg: #f8fafc;
-  --sc-surface: #ffffff;
-  --sc-border: #e2e8f0;
+  --sc-bg: #f4f8fb;
+  --sc-surface: rgba(255, 255, 255, 0.82);
+  --sc-border: rgba(226, 232, 240, 0.85);
   --sc-text: #0f172a;
   --sc-muted: #64748b;
-  --sc-radius: 0.75rem;
+  --sc-radius: 0.875rem;
 }
 
 html.dark {
-  --sc-bg: #0b1220;
-  --sc-surface: #111827;
-  --sc-border: #1e293b;
+  --sc-bg: #070b14;
+  --sc-surface: rgba(15, 23, 42, 0.72);
+  --sc-border: rgba(148, 163, 184, 0.14);
   --sc-text: #f1f5f9;
   --sc-muted: #94a3b8;
 }
@@ -29,7 +29,79 @@ html.dark {
     font-family: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
     background-color: var(--sc-bg);
     color: var(--sc-text);
+    overflow-x: hidden;
   }
+}
+
+/* Architectural subtle grid pattern */
+.sc-bg-grid {
+  background-size: 32px 32px;
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+}
+
+html.dark .sc-bg-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.045) 1px, transparent 1px);
+}
+
+/* Premium glassmorphic surface */
+.sc-glass {
+  background: var(--sc-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--sc-border);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 8px 24px -6px rgba(15, 23, 42, 0.06);
+  transition: transform 180ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.sc-glass:hover {
+  box-shadow:
+    0 2px 4px rgba(15, 23, 42, 0.05),
+    0 14px 32px -8px rgba(22, 163, 74, 0.12);
+}
+
+html.dark .sc-glass {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 10px 30px -10px rgba(0, 0, 0, 0.55);
+}
+
+html.dark .sc-glass:hover {
+  border-color: rgba(52, 211, 153, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 16px 36px -10px rgba(16, 185, 129, 0.16);
+}
+
+@keyframes scFloatA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(24px, -18px, 0) scale(1.06);
+  }
+}
+
+@keyframes scFloatB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-22px, 20px, 0) scale(1.05);
+  }
+}
+
+.sc-orb-a {
+  animation: scFloatA 16s ease-in-out infinite;
+}
+
+.sc-orb-b {
+  animation: scFloatB 20s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

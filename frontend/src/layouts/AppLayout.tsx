@@ -88,14 +88,25 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
   };
 
   return (
-    <div className="min-h-screen flex bg-[#F8FAFC] dark:bg-[#0B1220] text-[#0F172A] dark:text-slate-100">
+    <div className="min-h-screen flex relative bg-[#F4F8FB] dark:bg-[#070B14] text-[#0F172A] dark:text-slate-100 transition-colors duration-300">
+      {/* Ambient Aurora + Grid Background Layer (Light & Dark Mode) */}
+      <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
+        <div className="absolute inset-0 sc-bg-grid" />
+        {/* Top-left emerald/mint aurora */}
+        <div className="sc-orb-a absolute -top-28 -left-24 h-[420px] w-[420px] rounded-full bg-emerald-400/20 dark:bg-emerald-500/15 blur-[110px]" />
+        {/* Top-right sky/teal aurora */}
+        <div className="sc-orb-b absolute -top-20 right-0 h-[380px] w-[380px] rounded-full bg-sky-400/18 dark:bg-cyan-500/12 blur-[110px]" />
+        {/* Bottom-center warm amber/indigo glow */}
+        <div className="sc-orb-a absolute -bottom-32 left-1/3 h-[360px] w-[460px] rounded-full bg-amber-300/15 dark:bg-indigo-500/12 blur-[120px]" />
+      </div>
+
       {sidebarOpen && (
-        <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setSidebarOpen(false)} />
+        <div className="fixed inset-0 z-30 bg-black/40 backdrop-blur-xs lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#0F172A] text-slate-200 flex flex-col transition-transform duration-200 ${
+        className={`fixed lg:static inset-y-0 left-0 z-40 w-64 bg-[#0B1120]/95 dark:bg-[#060A13]/90 backdrop-blur-xl border-r border-slate-800/80 text-slate-200 flex flex-col transition-transform duration-200 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
@@ -124,8 +135,10 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                 end={item.to === "/"}
                 onClick={() => setSidebarOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                    isActive ? "bg-[#16A34A] text-white shadow-sm" : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
+                  `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
+                    isActive
+                      ? "bg-gradient-to-r from-[#16A34A] to-[#059669] text-white shadow-[0_6px_18px_-4px_rgba(22,163,74,0.55)]"
+                      : "text-slate-300 hover:bg-slate-800/70 hover:text-white"
                   }`
                 }
               >
@@ -143,8 +156,8 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white dark:bg-[#111827] border-b border-slate-200 dark:border-slate-800 px-4 lg:px-6 flex items-center justify-between sticky top-0 z-20">
+      <div className="flex-1 flex flex-col min-w-0 relative z-10">
+        <header className="h-16 bg-white/75 dark:bg-[#0B1220]/75 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80 px-4 lg:px-6 flex items-center justify-between sticky top-0 z-20">
           <div className="flex items-center gap-3">
             <button
               className="lg:hidden p-2 rounded-lg border border-slate-200 dark:border-slate-700"
@@ -218,7 +231,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       </div>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-[#111827] border-t border-slate-200 dark:border-slate-800 grid grid-cols-4 h-14">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/85 dark:bg-[#0B1220]/85 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800/80 grid grid-cols-4 h-14">
         {[
           { to: "/", label: "Prep Sheet", icon: ChefHat },
           { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },

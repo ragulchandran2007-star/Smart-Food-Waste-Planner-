@@ -281,7 +281,7 @@ export const TodayPrepSheetPage: React.FC = () => {
                   {/* Hero Quantity */}
                   <div className="text-right shrink-0">
                     <div className="text-[11px] uppercase tracking-wide text-[#64748B] font-medium">Prep Qty</div>
-                    <div className="text-3xl font-extrabold text-[#16A34A] leading-none mt-0.5">
+                    <div className="text-3xl font-extrabold bg-gradient-to-br from-[#16A34A] to-[#059669] dark:from-emerald-400 dark:to-teal-300 bg-clip-text text-transparent leading-none mt-0.5">
                       {p.final_qty}
                     </div>
                     {p.is_overridden && (

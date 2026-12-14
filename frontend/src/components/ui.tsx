@@ -5,9 +5,7 @@ export const Card: React.FC<{
   children: React.ReactNode;
   className?: string;
 }> = ({ children, className = "" }) => (
-  <div
-    className={`bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs ${className}`}
-  >
+  <div className={`sc-glass rounded-2xl ${className}`}>
     {children}
   </div>
 );
@@ -45,9 +43,9 @@ export const UncertaintyBar: React.FC<{
 
   return (
     <div className="space-y-1 min-w-[140px]" aria-label={`80% interval ${lower} to ${upper}, forecast ${point}`}>
-      <div className="relative h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+      <div className="relative h-2.5 w-full rounded-full bg-slate-100/90 dark:bg-slate-800/90 overflow-hidden ring-1 ring-slate-200/60 dark:ring-slate-700/60">
         <div
-          className="absolute top-0 bottom-0 rounded-full bg-emerald-200 dark:bg-emerald-900/70"
+          className="absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-emerald-300/80 to-teal-300/80 dark:from-emerald-800/80 dark:to-teal-700/80"
           style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
         />
         <div
