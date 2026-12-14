@@ -108,6 +108,15 @@ export interface CanteenEvent {
   description: string | null;
 }
 
+export interface DataHonestyStatus {
+  real_history_days: number;
+  sample_history_days: number;
+  real_history_rows: number;
+  min_real_history_days: number;
+  has_sufficient_real_history: boolean;
+  accuracy_source_label: "real_sales" | "sample_data";
+}
+
 export interface ModelMetric {
   id: number;
   candidate_name: string;

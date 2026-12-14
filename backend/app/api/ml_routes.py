@@ -14,6 +14,7 @@ from backend.app.database.session import SessionLocal, get_db
 from backend.app.ml.censoring import evaluate_censoring_strategies
 from backend.app.ml.forecaster import (
     generate_forecasts_for_date,
+    get_data_honesty_status,
     score_mentor_holdout_csv,
     train_and_evaluate_models,
 )
@@ -240,3 +241,8 @@ async def mentor_holdout_score(
 def get_censoring_comparison():
     df = evaluate_censoring_strategies()
     return df.to_dict(orient="records")
+
+
+@router.get("/data-status")
+def get_ml_data_status(db: Session = Depends(get_db)):
+    return get_data_honesty_status(db)

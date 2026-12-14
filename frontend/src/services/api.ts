@@ -7,6 +7,7 @@ import type {
   CsvPreviewResponse,
   DailyRecord,
   DashboardSummary,
+  DataHonestyStatus,
   EdaReport,
   FoodItem,
   LoginResponse,
@@ -167,6 +168,7 @@ export const api = {
   getActiveModel: () => request<ModelVersion | null>("/ml/models/active"),
   getModelHistory: () => request<ModelVersion[]>("/ml/models/history"),
   getCensoringComparison: () => request<CensoringComparisonRow[]>("/ml/censoring-comparison"),
+  getDataHonestyStatus: () => request<DataHonestyStatus>("/ml/data-status"),
   scoreMentorHoldout: (file: File) => {
     const fd = new FormData();
     fd.append("file", file);

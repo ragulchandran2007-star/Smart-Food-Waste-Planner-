@@ -846,3 +846,38 @@ def score_mentor_holdout_csv(db: Session, csv_bytes: bytes) -> Dict[str, Any]:
         "plot_path": str(fig_path),
         "predictions": scored_rows,
     }
+
+
+MIN_REAL_HISTORY_DAYS = 21
+
+
+def get_data_honesty_status(db: Session) -> Dict[str, Any]:
+    """Report real vs sample/synthetic history counts and minimum history threshold."""
+    real_dates = {
+        r[0]
+        for r in db.query(DailyRecord.service_date)
+        .filter(DailyRecord.is_closure_day == False, DailyRecord.data_source != "synthetic")
+        .distinct()
+        .all()
+    }
+    sample_dates = {
+        r[0]
+        for r in db.query(DailyRecord.service_date)
+        .filter(DailyRecord.is_closure_day == False, DailyRecord.data_source == "synthetic")
+        .distinct()
+        .all()
+    }
+    real_rows = (
+        db.query(DailyRecord)
+        .filter(DailyRecord.is_closure_day == False, DailyRecord.data_source != "synthetic")
+        .count()
+    )
+    has_sufficient = len(real_dates) >= MIN_REAL_HISTORY_DAYS
+    return {
+        "real_history_days": len(real_dates),
+        "sample_history_days": len(sample_dates),
+        "real_history_rows": real_rows,
+        "min_real_history_days": MIN_REAL_HISTORY_DAYS,
+        "has_sufficient_real_history": has_sufficient,
+        "accuracy_source_label": "real_sales" if has_sufficient else "sample_data",
+    }

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Cpu, Play, CheckCircle2, Terminal, Upload } from "lucide-react";
 import { api } from "../services/api";
-import type { CensoringComparisonRow, MentorHoldoutResult, ModelVersion } from "../types";
+import type { CensoringComparisonRow, DataHonestyStatus, MentorHoldoutResult, ModelVersion } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
 import { Badge, Card, SkeletonRows } from "../components/ui";
@@ -10,6 +10,7 @@ export const ModelPerformancePage: React.FC = () => {
   const [active, setActive] = useState<ModelVersion | null>(null);
   const [history, setHistory] = useState<ModelVersion[]>([]);
   const [censoringRows, setCensoringRows] = useState<CensoringComparisonRow[]>([]);
+  const [dataStatus, setDataStatus] = useState<DataHonestyStatus | null>(null);
   const [holdoutScore, setHoldoutScore] = useState<MentorHoldoutResult | null>(null);
   const [training, setTraining] = useState(false);
   const [showLogs, setShowLogs] = useState(false);
@@ -20,14 +21,16 @@ export const ModelPerformancePage: React.FC = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const [act, hist, cens] = await Promise.all([
+      const [act, hist, cens, dStatus] = await Promise.all([
         api.getActiveModel(),
         api.getModelHistory(),
         api.getCensoringComparison(),
+        api.getDataHonestyStatus().catch(() => null),
       ]);
       setActive(act);
       setHistory(hist);
       setCensoringRows(cens);
+      setDataStatus(dStatus);
     } catch (e: unknown) {
       addToast(e instanceof Error ? e.message : "Failed to load model metrics", "error");
     } finally {
@@ -90,6 +93,7 @@ export const ModelPerformancePage: React.FC = () => {
 
   const holdoutMetrics = active?.metrics?.filter((m) => m.split_name === "holdout") || [];
   const selectedHoldout = holdoutMetrics.find((m) => m.is_selected);
+  const dowBaseline = holdoutMetrics.find((m) => m.candidate_name === "SeasonalDOWBaseline");
   const perItem: Record<string, { item_name: string; n_obs: number; mae: number; rmse: number; wape: number; bias: number; interval_coverage?: number }> =
     selectedHoldout?.per_item_metrics_json ? JSON.parse(selectedHoldout.per_item_metrics_json) : {};
   const hp = active?.hyperparameters_json ? JSON.parse(active.hyperparameters_json) : {};
@@ -138,8 +142,30 @@ export const ModelPerformancePage: React.FC = () => {
         </div>
       </Card>
 
+      {dataStatus && !dataStatus.has_sufficient_real_history && (
+        <Card className="p-4 border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 text-xs text-amber-950 dark:text-amber-200">
+          <strong>Sample Data Metrics Only:</strong> Real observed sales history is{" "}
+          <strong>{dataStatus.real_history_days} / {dataStatus.min_real_history_days} days</strong> minimum.
+          Accuracy metrics below come from sample data ({dataStatus.sample_history_days} sample days) until at least{" "}
+          {dataStatus.min_real_history_days} days of real canteen records are logged.
+        </Card>
+      )}
+
       {active && (
         <>
+          {selectedHoldout && dowBaseline && (
+            <Card className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div>
+                <span className="font-semibold text-[#0F172A] dark:text-white">
+                  Baseline Comparison ({dataStatus?.has_sufficient_real_history ? "Real Sales Data" : "Sample Data"}):
+                </span>{" "}
+                Selected <strong>{selectedHoldout.candidate_name}</strong> (MAE {selectedHoldout.mae}, WAPE {selectedHoldout.wape}%) vs. Simple Day-of-Week Baseline (MAE {dowBaseline.mae}, WAPE {dowBaseline.wape}%).
+              </div>
+              <Badge variant={selectedHoldout.mae <= dowBaseline.mae ? "emerald" : "amber"}>
+                {selectedHoldout.mae <= dowBaseline.mae ? "Matches or Beats Day-of-Week" : "Behind Day-of-Week Baseline"}
+              </Badge>
+            </Card>
+          )}
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
             <Card className="p-4">
               <div className="text-xs text-[#64748B]">Active Model</div>
