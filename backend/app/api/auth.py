@@ -624,6 +624,34 @@ def delete_my_account(
     return {"status": "deleted", "message": "Your account has been permanently deleted."}
 
 
+@router.post("/load-sample-data")
+def load_sample_data_for_workspace(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Populate the signed-in user's organization with labelled sample + observed spot-count data and train its model."""
+    from backend.app.ml.forecaster import train_and_evaluate_models
+
+    org_id = user.organization_id
+    existing_items = db.query(FoodItem).filter(FoodItem.organization_id == org_id).count()
+    if existing_items > 0:
+        return {
+            "status": "ok",
+            "already_populated": True,
+            "message": "Your workspace already contains menu items and records.",
+        }
+
+    seed_items_and_records(db, organization_id=org_id)
+    invalidate_feature_cache(org_id)
+    mv = train_and_evaluate_models(db, organization_id=org_id)
+    return {
+        "status": "ok",
+        "already_populated": False,
+        "model_version": mv.version_tag,
+        "message": "Loaded 8 menu items, 56 days of labelled sample + spot-count records, events, and trained your forecast model.",
+    }
+
+
 @router.post("/demo-reset")
 def reset_demo_data(
     db: Session = Depends(get_db),

@@ -110,12 +110,13 @@ class FoodItem(Base):
     __tablename__ = "food_items"
     __table_args__ = (
         UniqueConstraint("organization_id", "item_code", name="uq_food_items_org_code"),
+        UniqueConstraint("organization_id", "name", name="uq_food_items_org_name"),
     )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
     item_code = Column(String(32), index=True, nullable=False)
-    name = Column(String(120), unique=True, nullable=False)
+    name = Column(String(120), nullable=False)
     category = Column(String(64), nullable=False)
     meal_slot = Column(String(32), nullable=False)
     selling_price = Column(Float, nullable=False)
@@ -298,10 +299,13 @@ class ManagerOverride(Base):
 
 class CostAssumption(Base):
     __tablename__ = "cost_assumptions"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "name", name="uq_cost_assumptions_org_name"),
+    )
 
     id = Column(Integer, primary_key=True, autoincrement=True)
     organization_id = Column(Integer, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=False, default=1)
-    name = Column(String(64), unique=True, nullable=False)
+    name = Column(String(64), nullable=False)
     shortage_penalty_per_unit = Column(Float, nullable=False, default=25.0)
     waste_disposal_cost_per_unit = Column(Float, nullable=False, default=3.0)
     conservative_service_level = Column(Float, nullable=False, default=0.50)

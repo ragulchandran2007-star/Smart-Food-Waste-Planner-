@@ -32,6 +32,7 @@ export const DashboardPage: React.FC = () => {
   const [customEnd, setCustomEnd] = useState("");
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [seeding, setSeeding] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = async (rk = rangeKey) => {
@@ -57,6 +58,18 @@ export const DashboardPage: React.FC = () => {
     }
   }, [rangeKey]);
 
+  const handleLoadSample = async () => {
+    setSeeding(true);
+    try {
+      await api.loadSampleData();
+      await load(rangeKey);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Failed to load sample dataset");
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   if (loading) return <SkeletonRows rows={5} />;
   if (error) return <ErrorState message={error} onRetry={() => load(rangeKey)} />;
 
@@ -64,7 +77,9 @@ export const DashboardPage: React.FC = () => {
     return (
       <EmptyState
         title="No Canteen Service Records Yet"
-        description="Import daily sales CSV logs or add daily service records to populate real-time analytics."
+        description="Load our 56-day sample dataset (8 menu items, daily sales, events, and trained forecast model) to explore the planner, or import your own CSV."
+        actionLabel={seeding ? "Loading Sample Dataset..." : "Load Sample Dataset"}
+        onAction={handleLoadSample}
       />
     );
   }

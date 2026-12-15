@@ -52,16 +52,12 @@ export const SettingsPage: React.FC = () => {
   };
 
   const handleResetDemo = async () => {
-    if (!isManager) {
-      addToast("Sign in as a Manager to reset dataset.", "warning");
-      return;
-    }
     setResetting(true);
     try {
-      const res = await api.resetDemoData();
+      const res = await api.loadSampleData();
       addToast(res.message);
     } catch (e: unknown) {
-      addToast(e instanceof Error ? e.message : "Reset failed", "error");
+      addToast(e instanceof Error ? e.message : "Load failed", "error");
     } finally {
       setResetting(false);
     }
@@ -250,15 +246,15 @@ export const SettingsPage: React.FC = () => {
 
       <Card className="p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h3 className="text-sm font-semibold">Reset Dataset</h3>
-          <p className="text-xs text-[#64748B] mt-0.5">Restore seeded 54-day synthetic + 2-day observed spot records and events.</p>
+          <h3 className="text-sm font-semibold">Load Sample Dataset</h3>
+          <p className="text-xs text-[#64748B] mt-0.5">Populate your workspace with 8 menu items, 54-day synthetic + 2-day observed spot records, events, and a trained forecast model.</p>
         </div>
         <button
           onClick={handleResetDemo}
           disabled={resetting}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
         >
-          <RotateCcw className="h-4 w-4" /> {resetting ? "Resetting..." : "Reset Data"}
+          <RotateCcw className="h-4 w-4" /> {resetting ? "Loading..." : "Load Sample Dataset"}
         </button>
       </Card>
         </div>

@@ -90,6 +90,19 @@ export const TodayPrepSheetPage: React.FC = () => {
     loadExisting(planDate);
   }, []);
 
+  const handleLoadSample = async () => {
+    setGenerating(true);
+    try {
+      const res = await api.loadSampleData();
+      addToast(res.message);
+      await loadExisting(planDate);
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to load sample dataset", "error");
+    } finally {
+      setGenerating(false);
+    }
+  };
+
   const handleGenerate = async () => {
     if (!isManager) {
       addToast("Sign in as Demo Manager (top bar) to generate or modify prep plans.", "warning");
@@ -350,12 +363,14 @@ export const TodayPrepSheetPage: React.FC = () => {
       {loading ? (
         <SkeletonRows rows={5} />
       ) : visiblePlans.length === 0 ? (
-        <EmptyState
-          title={`No Prep Sheet for ${planDate} yet`}
-          description="Add your menu items in Food Inventory and log daily sales, or click Generate Prep Sheet above to calculate recommended cooking quantities."
-          actionLabel="Generate Prep Sheet"
-          onAction={handleGenerate}
-        />
+        <div className="space-y-3">
+          <EmptyState
+            title={`No Prep Sheet for ${planDate} yet`}
+            description="Load our 56-day sample canteen dataset to populate menu items, daily sales, events, and forecasts—or add your own items in Food Inventory."
+            actionLabel={generating ? "Loading..." : "Load Sample Dataset"}
+            onAction={handleLoadSample}
+          />
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {visiblePlans.map((p) => {

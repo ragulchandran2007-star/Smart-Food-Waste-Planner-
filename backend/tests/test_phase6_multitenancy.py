@@ -104,21 +104,24 @@ def test_cross_tenant_isolation_between_organizations(client: TestClient, manage
     assert active_b.status_code == 404
 
 
-def test_different_email_signups_get_separate_organizations(client: TestClient, monkeypatch):
+def _clear_rate_limits():
     from backend.app.api import auth as auth_mod
     from backend.app.core.rate_limit import auth_ip_limiter
     from backend.app.database.session import SessionLocal
     from backend.app.models.entities import RateLimitHit
 
-    def _clear_rate_limits():
-        auth_ip_limiter._hits.clear()
-        auth_mod.otp_email_limiter._hits.clear()
-        db_rl = SessionLocal()
-        try:
-            db_rl.query(RateLimitHit).delete(synchronize_session=False)
-            db_rl.commit()
-        finally:
-            db_rl.close()
+    auth_ip_limiter._hits.clear()
+    auth_mod.otp_email_limiter._hits.clear()
+    db_rl = SessionLocal()
+    try:
+        db_rl.query(RateLimitHit).delete(synchronize_session=False)
+        db_rl.commit()
+    finally:
+        db_rl.close()
+
+
+def test_different_email_signups_get_separate_organizations(client: TestClient, monkeypatch):
+    from backend.app.api import auth as auth_mod
 
     _clear_rate_limits()
 
@@ -159,4 +162,59 @@ def test_different_email_signups_get_separate_organizations(client: TestClient, 
     # Neither user sees Org 1's 8 seeded items
     assert client.get("/api/v1/food-items", headers={"Authorization": f"Bearer {tok1}"}).json() == []
     assert client.get("/api/v1/food-items", headers={"Authorization": f"Bearer {tok2}"}).json() == []
+    _clear_rate_limits()
+
+
+def test_load_sample_data_populates_only_caller_organization(client: TestClient, monkeypatch):
+    from backend.app.api import auth as auth_mod
+
+    _clear_rate_limits()
+    monkeypatch.setattr(auth_mod.settings, "DEMO_MODE", False)
+    monkeypatch.setattr(auth_mod.settings, "SMTP_HOST", "smtp.example.com")
+    monkeypatch.setattr(auth_mod.settings, "SMTP_USER", "noreply@example.com")
+    monkeypatch.setattr(auth_mod.settings, "SMTP_PASSWORD", "test-pass")
+    codes = {}
+
+    def fake_send(to_email: str, code: str, purpose: str) -> bool:
+        codes[to_email] = code
+        return True
+
+    monkeypatch.setattr(auth_mod, "_send_otp_email", fake_send)
+
+    assert client.post("/api/v1/auth/otp/request", json={"email": "sample.one@campus.edu", "purpose": "login"}).status_code == 200
+    v1 = client.post("/api/v1/auth/otp/verify", json={"email": "sample.one@campus.edu", "otp": codes["sample.one@campus.edu"]})
+    assert v1.status_code == 200
+    h1 = {"Authorization": f"Bearer {v1.json()['access_token']}"}
+
+    assert client.post("/api/v1/auth/otp/request", json={"email": "sample.two@campus.edu", "purpose": "login"}).status_code == 200
+    v2 = client.post("/api/v1/auth/otp/verify", json={"email": "sample.two@campus.edu", "otp": codes["sample.two@campus.edu"]})
+    assert v2.status_code == 200
+    h2 = {"Authorization": f"Bearer {v2.json()['access_token']}"}
+
+    # Both start empty
+    assert client.get("/api/v1/food-items", headers=h1).json() == []
+    assert client.get("/api/v1/food-items", headers=h2).json() == []
+
+    # User 1 loads sample dataset even when DEMO_MODE is False
+    res = client.post("/api/v1/auth/load-sample-data", headers=h1)
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["already_populated"] is False
+    assert body["model_version"]
+
+    # User 1 now has 8 items, daily records, events, and an active model
+    assert len(client.get("/api/v1/food-items", headers=h1).json()) == 8
+    assert client.get("/api/v1/daily-records?page=1&page_size=5", headers=h1).json()["total"] > 0
+    assert len(client.get("/api/v1/events", headers=h1).json()) >= 1
+    assert client.get("/api/v1/ml/models/active", headers=h1).status_code == 200
+
+    # Calling again is idempotent
+    res_again = client.post("/api/v1/auth/load-sample-data", headers=h1)
+    assert res_again.status_code == 200
+    assert res_again.json()["already_populated"] is True
+
+    # User 2's organization remains completely empty
+    assert client.get("/api/v1/food-items", headers=h2).json() == []
+    assert client.get("/api/v1/daily-records?page=1&page_size=5", headers=h2).json()["total"] == 0
     _clear_rate_limits()

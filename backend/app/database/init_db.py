@@ -81,17 +81,33 @@ def init_database(seed_if_empty: bool = False) -> None:
         db.close()
 
 
-def seed_items_and_records(db: Session) -> None:
+def seed_items_and_records(db: Session, organization_id: int = 1) -> None:
+    if db.query(CostAssumption).filter(CostAssumption.organization_id == organization_id).count() == 0:
+        db.add(
+            CostAssumption(
+                organization_id=organization_id,
+                name=f"Default Policy (org {organization_id})",
+                shortage_penalty_per_unit=25.0,
+                waste_disposal_cost_per_unit=3.0,
+                conservative_service_level=0.50,
+                balanced_service_level=0.72,
+                high_demand_service_level=0.90,
+                time_horizon_days=30,
+                is_active=True,
+            )
+        )
+        db.flush()
+
     item_by_code = {}
     for spec in SEED_ITEMS:
         item_data = {k: v for k, v in spec.items() if k != "base_demand"}
-        obj = FoodItem(**item_data)
+        obj = FoodItem(organization_id=organization_id, **item_data)
         db.add(obj)
         db.flush()
         item_by_code[obj.item_code] = obj
 
     for ev in SEED_EVENTS:
-        db.add(Event(**ev))
+        db.add(Event(organization_id=organization_id, **ev))
     db.flush()
 
     data_dir = Path(settings.DATA_DIR)
@@ -122,6 +138,7 @@ def seed_items_and_records(db: Session) -> None:
 
         db.add(
             DailyRecord(
+                organization_id=organization_id,
                 service_date=date.fromisoformat(r["service_date"]),
                 meal_slot=r["meal_slot"],
                 item_id=item.id,
@@ -150,6 +167,7 @@ def seed_items_and_records(db: Session) -> None:
         entity_id="init",
         details=f"Seeded {len(item_by_code)} food items, {len(SEED_EVENTS)} events, {len(synth_rows)} synthetic rows, and {len(obs_rows)} observed spot-count rows.",
         actor="System",
+        organization_id=organization_id,
     )
     db.commit()
     _write_manifest(len(synth_rows), len(obs_rows), len(item_by_code))

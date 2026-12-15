@@ -149,6 +149,10 @@ export const api = {
   googleSignIn: (body: { id_token?: string; demo_email?: string; demo_name?: string }) =>
     request<LoginResponse>("/auth/google", { method: "POST", body: JSON.stringify(body) }),
   getMe: () => request<AuthUser>("/auth/me"),
+  loadSampleData: () =>
+    request<{ status: string; already_populated?: boolean; message: string }>("/auth/load-sample-data", {
+      method: "POST",
+    }),
   resetDemoData: () => request<{ status: string; message: string }>("/auth/demo-reset", { method: "POST" }),
 
   getDashboard: (rangeKey: string, startDate?: string, endDate?: string) => {
