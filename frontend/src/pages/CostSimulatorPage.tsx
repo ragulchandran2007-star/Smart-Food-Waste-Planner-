@@ -123,11 +123,20 @@ export const CostSimulatorPage: React.FC = () => {
               type="number"
               min="0"
               max="50"
+              step="any"
               value={disposalCost}
               onChange={(e) => {
-                const d = Number(e.target.value);
-                setDisposalCost(d);
-                runSim(shortagePenalty, d, horizonDays);
+                const raw = e.target.value;
+                setDisposalCost(raw as unknown as number);
+                if (raw !== "" && !Number.isNaN(Number(raw))) {
+                  runSim(shortagePenalty, Number(raw), horizonDays);
+                }
+              }}
+              onBlur={() => {
+                if (String(disposalCost).trim() === "" || Number.isNaN(Number(disposalCost))) {
+                  setDisposalCost(3);
+                  runSim(shortagePenalty, 3, horizonDays);
+                }
               }}
               className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
             />

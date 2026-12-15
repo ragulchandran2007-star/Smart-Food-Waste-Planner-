@@ -238,7 +238,7 @@ export const EventCalendarPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Expected Impact (%)</label>
-                  <input type="number" min="-100" max="200" step="any" value={form.expected_impact_pct} onChange={(e) => setForm({ ...form, expected_impact_pct: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                  <input type="number" min="-100" max="200" step="any" value={form.expected_impact_pct} onChange={(e) => setForm({ ...form, expected_impact_pct: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">Affected Meal Slots</label>

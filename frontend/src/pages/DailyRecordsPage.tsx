@@ -469,7 +469,7 @@ export const DailyRecordsPage: React.FC = () => {
             <form onSubmit={handleReconcileFix} className="space-y-3 text-sm">
               <div>
                 <label htmlFor="fix-disposal-units" className="block text-xs font-medium mb-1">Other Disposal Units</label>
-                <input id="fix-disposal-units" type="number" min="0" required value={fixDisposal} onChange={(e) => setFixDisposal(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="fix-disposal-units" type="number" min="0" required value={fixDisposal} onChange={(e) => setFixDisposal(e.target.value as unknown as number)} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label htmlFor="fix-disposal-note" className="block text-xs font-medium mb-1">Reason / Note</label>
@@ -532,19 +532,19 @@ export const DailyRecordsPage: React.FC = () => {
               </div>
               <div>
                 <label htmlFor="daily-units-prepared" className="block text-xs font-medium mb-1">Units Prepared</label>
-                <input id="daily-units-prepared" type="number" min="0" required value={form.units_prepared} onChange={(e) => setForm({ ...form, units_prepared: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="daily-units-prepared" type="number" min="0" required value={form.units_prepared} onChange={(e) => setForm({ ...form, units_prepared: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label htmlFor="daily-units-sold" className="block text-xs font-medium mb-1">Units Sold</label>
-                <input id="daily-units-sold" type="number" min="0" required value={form.units_sold} onChange={(e) => setForm({ ...form, units_sold: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="daily-units-sold" type="number" min="0" required value={form.units_sold} onChange={(e) => setForm({ ...form, units_sold: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label htmlFor="daily-leftover-units" className="block text-xs font-medium mb-1">Leftover Units</label>
-                <input id="daily-leftover-units" type="number" min="0" required value={form.leftover_units} onChange={(e) => setForm({ ...form, leftover_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="daily-leftover-units" type="number" min="0" required value={form.leftover_units} onChange={(e) => setForm({ ...form, leftover_units: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label htmlFor="daily-other-disposal" className="block text-xs font-medium mb-1">Other Disposal</label>
-                <input id="daily-other-disposal" type="number" min="0" value={form.other_disposal_units} onChange={(e) => setForm({ ...form, other_disposal_units: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="daily-other-disposal" type="number" min="0" value={form.other_disposal_units} onChange={(e) => setForm({ ...form, other_disposal_units: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div className="sm:col-span-2 flex flex-wrap items-center gap-4 pt-1">
                 <label className="inline-flex items-center gap-2 text-xs">

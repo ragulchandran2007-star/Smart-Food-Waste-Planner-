@@ -213,27 +213,27 @@ export const SettingsPage: React.FC = () => {
         <form onSubmit={handleSave} className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div>
             <label className="block text-xs font-medium mb-1">Default Shortage Penalty (₹ / unit)</label>
-            <input type="number" min="0" step="1" value={form.shortage_penalty_per_unit} onChange={(e) => setForm({ ...form, shortage_penalty_per_unit: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+            <input type="number" min="0" step="any" value={form.shortage_penalty_per_unit} onChange={(e) => setForm({ ...form, shortage_penalty_per_unit: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Waste Disposal Cost (₹ / unit)</label>
-            <input type="number" min="0" step="0.5" value={form.waste_disposal_cost_per_unit} onChange={(e) => setForm({ ...form, waste_disposal_cost_per_unit: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+            <input type="number" min="0" step="any" value={form.waste_disposal_cost_per_unit} onChange={(e) => setForm({ ...form, waste_disposal_cost_per_unit: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Conservative Service Level (0–1)</label>
-            <input type="number" min="0.1" max="0.95" step="0.02" value={form.conservative_service_level} onChange={(e) => setForm({ ...form, conservative_service_level: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+            <input type="number" min="0.1" max="0.95" step="0.02" value={form.conservative_service_level} onChange={(e) => setForm({ ...form, conservative_service_level: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Balanced Service Level (0–1)</label>
-            <input type="number" min="0.1" max="0.95" step="0.02" value={form.balanced_service_level} onChange={(e) => setForm({ ...form, balanced_service_level: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+            <input type="number" min="0.1" max="0.95" step="0.02" value={form.balanced_service_level} onChange={(e) => setForm({ ...form, balanced_service_level: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">High-Demand Service Level (0–1)</label>
-            <input type="number" min="0.1" max="0.98" step="0.02" value={form.high_demand_service_level} onChange={(e) => setForm({ ...form, high_demand_service_level: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+            <input type="number" min="0.1" max="0.98" step="0.02" value={form.high_demand_service_level} onChange={(e) => setForm({ ...form, high_demand_service_level: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
           </div>
           <div>
             <label className="block text-xs font-medium mb-1">Default Horizon (Days)</label>
-            <input type="number" min="7" max="365" value={form.time_horizon_days} onChange={(e) => setForm({ ...form, time_horizon_days: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+            <input type="number" min="7" max="365" value={form.time_horizon_days} onChange={(e) => setForm({ ...form, time_horizon_days: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
           </div>
           <div className="sm:col-span-2 flex justify-end pt-2">
             <button type="submit" className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#16A34A] text-white font-medium">

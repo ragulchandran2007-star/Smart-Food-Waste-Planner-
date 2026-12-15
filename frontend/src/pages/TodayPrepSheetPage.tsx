@@ -40,8 +40,12 @@ export const TodayPrepSheetPage: React.FC = () => {
   const [planDate, setPlanDate] = useState<string>(() => readPrefs().planDate || getNextServiceDate());
   const [mealSlot, setMealSlot] = useState<string>(() => readPrefs().mealSlot || "");
   const [policyName, setPolicyName] = useState<string>(() => readPrefs().policyName || "Balanced");
-  const [shortagePenalty, setShortagePenalty] = useState<number>(() => readPrefs().shortagePenalty ?? 25);
+  const [shortagePenaltyInput, setShortagePenaltyInput] = useState<string>(() =>
+    String(readPrefs().shortagePenalty ?? 25),
+  );
+  const shortagePenalty = shortagePenaltyInput.trim() === "" ? 25 : Number(shortagePenaltyInput);
   const [plans, setPlans] = useState<PreparationPlan[]>([]);
+  const [hasDataset, setHasDataset] = useState<boolean>(false);
   const [acceptedIds, setAcceptedIds] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [generating, setGenerating] = useState<boolean>(false);
@@ -50,7 +54,7 @@ export const TodayPrepSheetPage: React.FC = () => {
 
   const [explainPlan, setExplainPlan] = useState<PreparationPlan | null>(null);
   const [overrideTarget, setOverrideTarget] = useState<PreparationPlan | null>(null);
-  const [overrideQty, setOverrideQty] = useState<number>(0);
+  const [overrideQtyInput, setOverrideQtyInput] = useState<string>("0");
   const [overrideReason, setOverrideReason] = useState<string>("");
   const [showGuide, setShowGuide] = useState<boolean>(() => localStorage.getItem(guideKey) !== "1");
   const navigate = useNavigate();
@@ -78,8 +82,14 @@ export const TodayPrepSheetPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.listPlans(targetDate);
+      const [res, statusRes] = await Promise.all([
+        api.listPlans(targetDate),
+        api.getDataHonestyStatus().catch(() => null),
+      ]);
       setPlans(res);
+      if (statusRes) {
+        setHasDataset(statusRes.real_history_days + statusRes.sample_history_days >= 21);
+      }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load prep sheet");
     } finally {
@@ -155,15 +165,20 @@ export const TodayPrepSheetPage: React.FC = () => {
   const submitOverride = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!overrideTarget) return;
+    const parsedQty = Number(overrideQtyInput);
+    if (overrideQtyInput.trim() === "" || Number.isNaN(parsedQty) || parsedQty < 0) {
+      addToast("Please enter a valid quantity (0 or more).", "error");
+      return;
+    }
     const prevPlans = plans;
     // Optimistic update with rollback on error
     const optimistic = plans.map((p) =>
-      p.id === overrideTarget.id ? { ...p, final_qty: Number(overrideQty), is_overridden: true } : p
+      p.id === overrideTarget.id ? { ...p, final_qty: Math.round(parsedQty), is_overridden: true } : p
     );
     setPlans(optimistic);
     try {
       const updated = await api.overridePlan(overrideTarget.id, {
-        final_qty: Number(overrideQty),
+        final_qty: Math.round(parsedQty),
         reason: overrideReason,
         manager_name: "Canteen Manager",
       });
@@ -350,8 +365,12 @@ export const TodayPrepSheetPage: React.FC = () => {
               type="number"
               min="0"
               max="500"
-              value={shortagePenalty}
-              onChange={(e) => setShortagePenalty(Number(e.target.value))}
+              step="any"
+              value={shortagePenaltyInput}
+              onChange={(e) => setShortagePenaltyInput(e.target.value)}
+              onBlur={() => {
+                if (shortagePenaltyInput.trim() === "") setShortagePenaltyInput("25");
+              }}
               className="w-full px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
             />
           </div>
@@ -379,12 +398,21 @@ export const TodayPrepSheetPage: React.FC = () => {
         <SkeletonRows rows={5} />
       ) : visiblePlans.length === 0 ? (
         <div className="space-y-3">
-          <EmptyState
-            title={`No Prep Sheet for ${planDate} yet`}
-            description="Load our 56-day sample canteen dataset to populate menu items, daily sales, events, and forecasts—or add your own items in Food Inventory."
-            actionLabel={loadingSample ? "Loading & Generating..." : "Load Sample Dataset"}
-            onAction={handleLoadSample}
-          />
+          {hasDataset ? (
+            <EmptyState
+              title={`No Prep Sheet for ${planDate} yet`}
+              description="Your menu items and sales history are ready. Click below to generate today's kitchen prep recommendations."
+              actionLabel={generating ? "Optimizing..." : "Generate Prep Sheet"}
+              onAction={handleGenerate}
+            />
+          ) : (
+            <EmptyState
+              title={`No Prep Sheet for ${planDate} yet`}
+              description="Load our 56-day sample canteen dataset to populate menu items, daily sales, events, and forecasts—or add your own items in Food Inventory."
+              actionLabel={loadingSample ? "Loading & Generating..." : "Load Sample Dataset"}
+              onAction={handleLoadSample}
+            />
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -462,7 +490,7 @@ export const TodayPrepSheetPage: React.FC = () => {
                           return;
                         }
                         setOverrideTarget(p);
-                        setOverrideQty(p.final_qty);
+                        setOverrideQtyInput(String(p.final_qty));
                       }}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
                     >
@@ -503,9 +531,10 @@ export const TodayPrepSheetPage: React.FC = () => {
                 <label className="block text-xs font-medium mb-1">Final Approved Quantity</label>
                 <input
                   type="number"
+                  min="0"
                   required
-                  value={overrideQty}
-                  onChange={(e) => setOverrideQty(Number(e.target.value))}
+                  value={overrideQtyInput}
+                  onChange={(e) => setOverrideQtyInput(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent"
                 />
               </div>
