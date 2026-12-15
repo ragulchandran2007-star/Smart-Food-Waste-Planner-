@@ -78,3 +78,28 @@ def cancel_event(
     db.refresh(ev)
     invalidate_feature_cache(org_id)
     return ev
+
+
+@router.delete("/{event_id}")
+def delete_event(
+    event_id: int,
+    db: Session = Depends(get_db),
+    manager: User = Depends(require_manager),
+):
+    org_id = manager.organization_id
+    ev = db.query(Event).filter(Event.id == event_id, Event.organization_id == org_id).first()
+    if not ev:
+        raise HTTPException(status_code=404, detail="Event not found.")
+    log_audit(
+        db,
+        "DELETE_EVENT",
+        "Event",
+        ev.id,
+        f"Deleted event '{ev.title}' on {ev.event_date}.",
+        actor=manager.username,
+        organization_id=org_id,
+    )
+    db.delete(ev)
+    db.commit()
+    invalidate_feature_cache(org_id)
+    return {"status": "deleted", "id": event_id}

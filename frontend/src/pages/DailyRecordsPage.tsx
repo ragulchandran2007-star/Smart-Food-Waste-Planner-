@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Plus, Upload, Download, AlertTriangle, CheckCircle2, Wrench, X } from "lucide-react";
+import { Plus, Upload, Download, AlertTriangle, CheckCircle2, Wrench, X, Edit2, Trash2 } from "lucide-react";
 import { api, getNextServiceDate } from "../services/api";
 import type { CsvPreviewResponse, DailyRecord, FoodItem } from "../types";
 import { useToast } from "../components/ToastContext";
@@ -14,6 +14,7 @@ export const DailyRecordsPage: React.FC = () => {
   const [censoredOnly, setCensoredOnly] = useState(false);
   const [mismatchOnly, setMismatchOnly] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [editingRecordId, setEditingRecordId] = useState<number | null>(null);
   const [fixTarget, setFixTarget] = useState<DailyRecord | null>(null);
   const [fixDisposal, setFixDisposal] = useState(0);
   const [fixNote, setFixNote] = useState("");
@@ -69,14 +70,93 @@ export const DailyRecordsPage: React.FC = () => {
     load();
   }, [page, censoredOnly, mismatchOnly]);
 
+  const openCreate = () => {
+    setEditingRecordId(null);
+    const first = items[0];
+    setForm({
+      service_date: getNextServiceDate(),
+      meal_slot: first?.meal_slot || "Lunch",
+      item_id: first?.id || 1,
+      units_prepared: 100,
+      units_sold: 90,
+      leftover_units: 10,
+      other_disposal_units: 0,
+      stock_out_flag: false,
+      stock_out_time: "",
+      price_band: first?.price_band || "Standard",
+      day_type: "Weekday",
+      event_flag: false,
+      is_closure_day: false,
+      data_source: "manual_log",
+      notes: "",
+    });
+    setAddOpen(true);
+  };
+
+  const openEdit = (r: DailyRecord) => {
+    setEditingRecordId(r.id);
+    setForm({
+      service_date: r.service_date,
+      meal_slot: r.meal_slot,
+      item_id: r.item_id,
+      units_prepared: r.units_prepared,
+      units_sold: r.units_sold,
+      leftover_units: r.leftover_units,
+      other_disposal_units: r.other_disposal_units,
+      stock_out_flag: r.stock_out_flag,
+      stock_out_time: r.stock_out_time || "",
+      price_band: r.price_band || "Standard",
+      day_type: r.day_type || "Weekday",
+      event_flag: r.event_flag,
+      is_closure_day: r.is_closure_day,
+      data_source: r.data_source || "manual_log",
+      notes: r.notes || "",
+    });
+    setAddOpen(true);
+  };
+
+  const handleDelete = async (r: DailyRecord) => {
+    if (!window.confirm(`Delete daily record for ${r.item_name || "item"} on ${r.service_date}?`)) return;
+    try {
+      await api.deleteDailyRecord(r.id);
+      addToast(`Deleted daily record (${r.service_date})`, "warning");
+      load();
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to delete record", "error");
+    }
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    const selectedItem = items.find((it) => it.id === Number(form.item_id));
-    if (!selectedItem) {
-      addToast("Please add a food item in Food Inventory first.", "error");
-      return;
-    }
     try {
+      if (editingRecordId) {
+        const res = await api.updateDailyRecord(editingRecordId, {
+          units_prepared: Number(form.units_prepared),
+          units_sold: Number(form.units_sold),
+          leftover_units: Number(form.leftover_units),
+          other_disposal_units: Number(form.other_disposal_units),
+          stock_out_flag: form.stock_out_flag,
+          stock_out_time: form.stock_out_time || null,
+          day_type: form.day_type,
+          is_closure_day: form.is_closure_day,
+          notes: form.notes || null,
+        });
+        if (res.reconciliation_status === "mismatch") {
+          addToast(`Record updated with reconciliation mismatch (diff=${res.reconciliation_diff})`, "warning");
+        } else {
+          addToast("Daily record updated and reconciled");
+        }
+        setAddOpen(false);
+        setEditingRecordId(null);
+        load();
+        return;
+      }
+
+      const selectedItem = items.find((it) => it.id === Number(form.item_id));
+      if (!selectedItem) {
+        addToast("Please add a food item in Food Inventory first.", "error");
+        return;
+      }
       const res = await api.createDailyRecord({
         ...form,
         item_id: selectedItem.id,
@@ -96,7 +176,7 @@ export const DailyRecordsPage: React.FC = () => {
       setAddOpen(false);
       load();
     } catch (e: unknown) {
-      addToast(e instanceof Error ? e.message : "Failed to create record", "error");
+      addToast(e instanceof Error ? e.message : "Failed to save record", "error");
     }
   };
 
@@ -187,7 +267,7 @@ export const DailyRecordsPage: React.FC = () => {
                 addToast("Sign in as a Manager to log records.", "warning");
                 return;
               }
-              setAddOpen(true);
+              openCreate();
             }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#16A34A] text-white text-xs font-medium"
           >
@@ -240,7 +320,29 @@ export const DailyRecordsPage: React.FC = () => {
                     <AlertTriangle className="h-3.5 w-3.5" /> Diff ({r.reconciliation_diff})
                   </span>
                 )}
-                {r.is_censored && <Badge variant="amber">Sold Out ({r.stock_out_time || "Early"})</Badge>}
+                <div className="flex items-center gap-1.5">
+                  {r.is_censored && <Badge variant="amber">Sold Out ({r.stock_out_time || "Early"})</Badge>}
+                  {isManager && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(r)}
+                        aria-label={`Edit ${r.item_name} ${r.service_date}`}
+                        className="p-1.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <Edit2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(r)}
+                        aria-label={`Delete ${r.item_name} ${r.service_date}`}
+                        className="p-1.5 rounded border border-slate-200 dark:border-slate-700 hover:bg-red-50 text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -258,6 +360,7 @@ export const DailyRecordsPage: React.FC = () => {
                 <th className="px-4 py-3 text-left">Reconciliation</th>
                 <th className="px-4 py-3 text-left">Sell-Out Status</th>
                 <th className="px-4 py-3 text-left">Source / Day Type</th>
+                {isManager && <th className="px-4 py-3 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -306,6 +409,28 @@ export const DailyRecordsPage: React.FC = () => {
                     <Badge variant={r.data_source === "observed_spot" ? "emerald" : "slate"}>{r.data_source}</Badge>{" "}
                     <span className="text-[#64748B]">{r.day_type}</span>
                   </td>
+                  {isManager && (
+                    <td className="px-4 py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => openEdit(r)}
+                        title="Edit record"
+                        aria-label={`Edit ${r.item_name} ${r.service_date}`}
+                        className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex"
+                      >
+                        <Edit2 className="h-4 w-4 text-slate-500" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(r)}
+                        title="Delete record"
+                        aria-label={`Delete ${r.item_name} ${r.service_date}`}
+                        className="p-1.5 rounded-md hover:bg-red-50 dark:hover:bg-red-900/30 inline-flex"
+                      >
+                        <Trash2 className="h-4 w-4 text-red-500" />
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -364,19 +489,21 @@ export const DailyRecordsPage: React.FC = () => {
         >
           <Card className="max-w-lg w-full p-6 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h2 id="add-daily-record-title" className="text-base font-semibold">Log Daily Service Record</h2>
+              <h2 id="add-daily-record-title" className="text-base font-semibold">
+                {editingRecordId ? "Edit Daily Service Record" : "Log Daily Service Record"}
+              </h2>
               <button type="button" onClick={() => setAddOpen(false)} aria-label="Close log daily service dialog"><X className="h-5 w-5" /></button>
             </div>
             <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div>
                 <label htmlFor="daily-service-date" className="block text-xs font-medium mb-1">Service Date</label>
-                <input id="daily-service-date" type="date" required value={form.service_date} onChange={(e) => setForm({ ...form, service_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="daily-service-date" type="date" required disabled={Boolean(editingRecordId)} value={form.service_date} onChange={(e) => setForm({ ...form, service_date: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent disabled:opacity-60" />
               </div>
               <div>
                 <label htmlFor="daily-food-item" className="block text-xs font-medium mb-1">Food Item</label>
                 <select
                   id="daily-food-item"
-                  disabled={items.length === 0}
+                  disabled={items.length === 0 || Boolean(editingRecordId)}
                   value={items.some((x) => x.id === form.item_id) ? form.item_id : ""}
                   onChange={(e) => {
                     const it = items.find((x) => x.id === Number(e.target.value));

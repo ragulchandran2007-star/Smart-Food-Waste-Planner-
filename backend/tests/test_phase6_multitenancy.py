@@ -214,6 +214,22 @@ def test_load_sample_data_populates_only_caller_organization(client: TestClient,
     assert res_again.status_code == 200
     assert res_again.json()["already_populated"] is True
 
+    # User 1 can edit and delete sample items, daily records, and events
+    sample_items = client.get("/api/v1/food-items", headers=h1).json()
+    first_item = sample_items[0]
+    assert client.put(f"/api/v1/food-items/{first_item['id']}", headers=h1, json={"selling_price": first_item["selling_price"] + 5}).status_code == 200
+    assert client.delete(f"/api/v1/food-items/{first_item['id']}", headers=h1).status_code == 200
+
+    sample_recs = client.get("/api/v1/daily-records?page=1&page_size=5", headers=h1).json()
+    first_rec = sample_recs["items"][0]
+    assert client.put(f"/api/v1/daily-records/{first_rec['id']}", headers=h1, json={"notes": "Edited sample"}).status_code == 200
+    assert client.delete(f"/api/v1/daily-records/{first_rec['id']}", headers=h1).status_code == 200
+
+    sample_events = client.get("/api/v1/events", headers=h1).json()
+    first_ev = sample_events[0]
+    assert client.put(f"/api/v1/events/{first_ev['id']}", headers=h1, json={"title": "Edited Event"}).status_code == 200
+    assert client.delete(f"/api/v1/events/{first_ev['id']}", headers=h1).status_code == 200
+
     # User 2's organization remains completely empty
     assert client.get("/api/v1/food-items", headers=h2).json() == []
     assert client.get("/api/v1/daily-records?page=1&page_size=5", headers=h2).json()["total"] == 0

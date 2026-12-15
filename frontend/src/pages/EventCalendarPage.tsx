@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { CalendarDays, Plus, XCircle, X } from "lucide-react";
+import { CalendarDays, Plus, XCircle, X, Edit2, Trash2 } from "lucide-react";
 import { api, getNextServiceDate } from "../services/api";
 import type { CanteenEvent } from "../types";
 import { useToast } from "../components/ToastContext";
@@ -9,6 +9,7 @@ import { Badge, Card, PageIntro } from "../components/ui";
 export const EventCalendarPage: React.FC = () => {
   const [events, setEvents] = useState<CanteenEvent[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState({
     title: "",
     event_date: getNextServiceDate(),
@@ -34,6 +35,51 @@ export const EventCalendarPage: React.FC = () => {
     load();
   }, []);
 
+  const openCreate = () => {
+    setEditingId(null);
+    setForm({
+      title: "",
+      event_date: getNextServiceDate(),
+      event_type: "Campus Event",
+      status: "Planned",
+      expected_impact_pct: 25,
+      impact_basis: "Historical campus event uplift",
+      affected_meal_slots: "Lunch,Snacks",
+      description: "",
+    });
+    setModalOpen(true);
+  };
+
+  const openEdit = (ev: CanteenEvent) => {
+    setEditingId(ev.id);
+    setForm({
+      title: ev.title,
+      event_date: ev.event_date,
+      event_type: ev.event_type,
+      status: ev.status,
+      expected_impact_pct: ev.expected_impact_pct,
+      impact_basis: ev.impact_basis,
+      affected_meal_slots: ev.affected_meal_slots,
+      description: ev.description || "",
+    });
+    setModalOpen(true);
+  };
+
+  const handleDelete = async (ev: CanteenEvent) => {
+    if (!isManager) {
+      addToast("Only managers can delete events.", "warning");
+      return;
+    }
+    if (!window.confirm(`Delete event '${ev.title}' (${ev.event_date})?`)) return;
+    try {
+      await api.deleteEvent(ev.id);
+      addToast(`Deleted '${ev.title}'`, "warning");
+      load();
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Failed to delete event", "error");
+    }
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     const title = form.title.trim();
@@ -46,18 +92,25 @@ export const EventCalendarPage: React.FC = () => {
       addToast("Expected impact (%) must be between -100 and 200.", "error");
       return;
     }
+    const payload = {
+      ...form,
+      title,
+      affected_meal_slots: form.affected_meal_slots.trim() || "All",
+      expected_impact_pct: impact,
+    };
     try {
-      await api.createEvent({
-        ...form,
-        title,
-        affected_meal_slots: form.affected_meal_slots.trim() || "All",
-        expected_impact_pct: impact,
-      });
-      addToast(`Added event '${title}'`);
+      if (editingId) {
+        await api.updateEvent(editingId, payload);
+        addToast(`Updated event '${title}'`);
+      } else {
+        await api.createEvent(payload);
+        addToast(`Added event '${title}'`);
+      }
       setModalOpen(false);
+      setEditingId(null);
       load();
     } catch (e: unknown) {
-      addToast(e instanceof Error ? e.message : "Failed to add event", "error");
+      addToast(e instanceof Error ? e.message : "Failed to save event", "error");
     }
   };
 
@@ -92,7 +145,7 @@ export const EventCalendarPage: React.FC = () => {
               addToast("Only managers can add events.", "warning");
               return;
             }
-            setModalOpen(true);
+            openCreate();
           }}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#16A34A] text-white text-sm font-medium"
         >
@@ -123,13 +176,30 @@ export const EventCalendarPage: React.FC = () => {
               <div className="text-[11px] text-slate-400 mt-1">Basis: {ev.impact_basis}</div>
             </div>
 
-            {ev.status === "Planned" && (
-              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+            {isManager && (
+              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap justify-end gap-2">
                 <button
-                  onClick={() => handleCancel(ev)}
+                  type="button"
+                  onClick={() => openEdit(ev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium"
+                >
+                  <Edit2 className="h-3.5 w-3.5" /> Edit
+                </button>
+                {ev.status === "Planned" && (
+                  <button
+                    type="button"
+                    onClick={() => handleCancel(ev)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-200 text-amber-800 hover:bg-amber-50 text-xs font-medium"
+                  >
+                    <XCircle className="h-3.5 w-3.5" /> Cancel
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleDelete(ev)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 text-red-700 hover:bg-red-50 text-xs font-medium"
                 >
-                  <XCircle className="h-3.5 w-3.5" /> Cancel Event
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
                 </button>
               </div>
             )}
@@ -141,7 +211,7 @@ export const EventCalendarPage: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <Card className="max-w-md w-full p-6">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-semibold">Add Calendar Event</h2>
+              <h2 className="text-base font-semibold">{editingId ? "Edit Calendar Event" : "Add Calendar Event"}</h2>
               <button onClick={() => setModalOpen(false)}><X className="h-5 w-5" /></button>
             </div>
             <form onSubmit={handleCreate} className="space-y-3 text-sm">

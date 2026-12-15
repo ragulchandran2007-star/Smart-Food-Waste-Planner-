@@ -185,6 +185,31 @@ def update_daily_record(
     return _to_out(rec, item)
 
 
+@router.delete("/{record_id}")
+def delete_daily_record(
+    record_id: int,
+    db: Session = Depends(get_db),
+    manager: User = Depends(require_manager),
+):
+    org_id = manager.organization_id
+    rec = db.query(DailyRecord).filter(DailyRecord.id == record_id, DailyRecord.organization_id == org_id).first()
+    if not rec:
+        raise HTTPException(status_code=404, detail="Daily record not found.")
+    log_audit(
+        db,
+        "DELETE_DAILY_RECORD",
+        "DailyRecord",
+        rec.id,
+        f"Deleted record {rec.service_date} (item_id={rec.item_id}, meal_slot={rec.meal_slot}).",
+        actor=manager.username,
+        organization_id=org_id,
+    )
+    db.delete(rec)
+    db.commit()
+    invalidate_feature_cache(org_id)
+    return {"status": "deleted", "id": record_id}
+
+
 @router.post("/import/preview", dependencies=[Depends(rate_limit_upload)])
 async def preview_csv_import(
     file: UploadFile = File(...),

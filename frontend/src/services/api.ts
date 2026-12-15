@@ -184,7 +184,8 @@ export const api = {
     request<FoodItem>("/food-items", { method: "POST", body: JSON.stringify(body) }),
   updateFoodItem: (id: number, body: Partial<Omit<FoodItem, "id" | "item_code" | "created_at" | "updated_at">>) =>
     request<FoodItem>(`/food-items/${id}`, { method: "PUT", body: JSON.stringify(body) }),
-  deleteFoodItem: (id: number) => request<{ status: string }>(`/food-items/${id}`, { method: "DELETE" }),
+  deleteFoodItem: (id: number, hardDelete = false) =>
+    request<{ status: string }>(`/food-items/${id}${hardDelete ? "?hard_delete=true" : ""}`, { method: "DELETE" }),
 
   listDailyRecords: (params: Record<string, string>) => {
     const sp = new URLSearchParams(params);
@@ -194,6 +195,8 @@ export const api = {
     request<DailyRecord>("/daily-records", { method: "POST", body: JSON.stringify(body) }),
   updateDailyRecord: (id: number, body: Record<string, unknown>) =>
     request<DailyRecord>(`/daily-records/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteDailyRecord: (id: number) =>
+    request<{ status: string; id: number }>(`/daily-records/${id}`, { method: "DELETE" }),
   previewCsvImport: (file: File) => {
     const fd = new FormData();
     fd.append("file", file);
@@ -211,6 +214,8 @@ export const api = {
   updateEvent: (id: number, body: Partial<CanteenEvent>) =>
     request<CanteenEvent>(`/events/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   cancelEvent: (id: number) => request<CanteenEvent>(`/events/${id}/cancel`, { method: "POST" }),
+  deleteEvent: (id: number) =>
+    request<{ status: string; id: number }>(`/events/${id}`, { method: "DELETE" }),
 
   trainModel: (censoringStrategy = "em_censored_imputation") =>
     request<ModelVersion>("/ml/train", { method: "POST", body: JSON.stringify({ censoring_strategy: censoringStrategy }) }),

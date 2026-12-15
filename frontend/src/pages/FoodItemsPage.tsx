@@ -406,6 +406,19 @@ export const FoodItemsPage: React.FC = () => {
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent"
                 />
               </div>
+              {editingId && (
+                <div className="col-span-2 flex items-center gap-2 pt-1">
+                  <input
+                    id="food-item-active"
+                    type="checkbox"
+                    checked={Boolean(form.is_active)}
+                    onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
+                  />
+                  <label htmlFor="food-item-active" className="text-xs font-medium">
+                    Active on menu (included in daily prep forecasts)
+                  </label>
+                </div>
+              )}
               <div className="col-span-2 flex justify-end gap-2 mt-3">
                 <button
                   type="button"
