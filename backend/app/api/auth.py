@@ -223,7 +223,7 @@ def _create_personal_organization(db: Session, email: str, full_name: str) -> in
     db.add(
         CostAssumption(
             organization_id=org.id,
-            name=f"Default Policy ({slug})",
+            name=f"Default Policy ({slug})"[:64],
             shortage_penalty_per_unit=25.0,
             waste_disposal_cost_per_unit=3.0,
             conservative_service_level=0.50,
@@ -549,7 +549,10 @@ def google_sign_in(payload: GoogleAuthRequest, response: Response, db: Session =
             raise HTTPException(status_code=502, detail="Unable to reach Google token verification service.")
         if resp.status_code != 200:
             raise HTTPException(status_code=401, detail="Invalid Google ID token.")
-        info = resp.json()
+        try:
+            info = resp.json()
+        except Exception:
+            raise HTTPException(status_code=502, detail="Invalid response from Google token verification service.")
         if settings.GOOGLE_CLIENT_ID and info.get("aud") != settings.GOOGLE_CLIENT_ID:
             raise HTTPException(status_code=401, detail="Google token audience mismatch.")
         if str(info.get("email_verified", "false")).lower() != "true":
