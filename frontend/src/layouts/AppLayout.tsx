@@ -230,7 +230,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
                       : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                   }`}
                 >
-                  <ShieldCheck className="h-3.5 w-3.5" /> {user.username} ({user.role})
+                  <ShieldCheck className="h-3.5 w-3.5" /> {user.email || user.username}
                 </span>
                 <button
                   onClick={() => {
