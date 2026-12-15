@@ -24,7 +24,6 @@ import {
 } from "recharts";
 import { api } from "../services/api";
 import type { DashboardSummary } from "../types";
-import { AssumptionsBadge } from "../components/AssumptionsBadge";
 import { Badge, Card, EmptyState, ErrorState, PageIntro, SkeletonRows } from "../components/ui";
 
 export const DashboardPage: React.FC = () => {
@@ -126,10 +125,6 @@ export const DashboardPage: React.FC = () => {
         </div>
       </Card>
 
-      <div className="flex justify-end">
-        <AssumptionsBadge />
-      </div>
-
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {kpiCards.map((c) => {
           const Icon = c.icon;
@@ -212,17 +207,28 @@ export const DashboardPage: React.FC = () => {
             </Link>
           </div>
           <div className="space-y-2.5">
-            {data.upcoming_events.map((ev) => (
-              <div key={ev.id} className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs flex items-center justify-between">
-                <div>
-                  <div className="font-semibold flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5 text-[#16A34A]" /> {ev.title}
-                  </div>
-                  <div className="text-[#64748B] mt-0.5">{ev.event_date} · {ev.event_type}</div>
-                </div>
-                <Badge variant="emerald">+{ev.expected_impact_pct}%</Badge>
+            {data.upcoming_events.length === 0 ? (
+              <div className="p-3 rounded-lg border border-dashed border-slate-200 dark:border-slate-800 text-xs text-[#64748B]">
+                No upcoming events scheduled yet.{" "}
+                <Link to="/events" className="text-[#16A34A] hover:underline font-medium">
+                  Add one in Events &amp; Holidays
+                </Link>
               </div>
-            ))}
+            ) : (
+              data.upcoming_events.map((ev) => (
+                <div key={ev.id} className="p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs flex items-center justify-between">
+                  <div>
+                    <div className="font-semibold flex items-center gap-1.5">
+                      <Calendar className="h-3.5 w-3.5 text-[#16A34A]" /> {ev.title}
+                    </div>
+                    <div className="text-[#64748B] mt-0.5">{ev.event_date} · {ev.event_type}</div>
+                  </div>
+                  <Badge variant={ev.expected_impact_pct >= 0 ? "emerald" : "amber"}>
+                    {ev.expected_impact_pct >= 0 ? "+" : ""}{ev.expected_impact_pct}%
+                  </Badge>
+                </div>
+              ))
+            )}
           </div>
         </Card>
 

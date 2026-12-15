@@ -212,6 +212,26 @@ SEED_EVENTS = [
         "affected_meal_slots": "Lunch,Snacks",
         "description": "Higher lunch and snack consumption between exam sessions.",
     },
+    {
+        "title": "Winter Alumni Meet",
+        "event_date": date(2026, 12, 18),
+        "event_type": "Campus Event",
+        "status": "Planned",
+        "expected_impact_pct": 22.0,
+        "impact_basis": "Alumni campus visit historical uplift",
+        "affected_meal_slots": "Lunch,Snacks",
+        "description": "Visiting alumni and faculty luncheon increasing afternoon demand.",
+    },
+    {
+        "title": "Year-End Cultural Evening",
+        "event_date": date(2026, 12, 22),
+        "event_type": "Special",
+        "status": "Planned",
+        "expected_impact_pct": 25.0,
+        "impact_basis": "Campus celebration evening uplift",
+        "affected_meal_slots": "Snacks,Dinner",
+        "description": "Student cultural showcase driving higher evening snack and dinner turnout.",
+    },
 ]
 
 
