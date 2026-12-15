@@ -457,7 +457,7 @@ def train_and_evaluate_models(
         _, refitted_pipeline, refitted_baselines = _fit_and_predict_candidate(best_name, cand_kind, cand_spec, refit_df, val_eval)
         logs.append(f"Refitted {best_name} on Train+Val ({len(refit_df)} rows) for production serving.")
 
-        version_tag = datetime.now(timezone.utc).strftime("v%Y%m%d_%H%M%S")
+        version_tag = f"{datetime.now(timezone.utc).strftime('v%Y%m%d_%H%M%S')}_o{organization_id}"
         models_dir = Path(settings.MODELS_DIR) / f"org_{organization_id}"
         models_dir.mkdir(parents=True, exist_ok=True)
         artifact_path = models_dir / f"model_{version_tag}.joblib"

@@ -48,8 +48,14 @@ async def lifespan(app: FastAPI):
         db = SessionLocal()
         try:
             active = db.query(ModelVersion).filter(ModelVersion.is_active == True).first()
-            if active is None and db.query(DailyRecord).count() >= 14:
-                active = train_and_evaluate_models(db)
+            org1_days = (
+                db.query(DailyRecord.service_date)
+                .filter(DailyRecord.organization_id == 1)
+                .distinct()
+                .count()
+            )
+            if active is None and org1_days >= 21:
+                active = train_and_evaluate_models(db, organization_id=1)
             app.state.model_ready = bool(active and active.artifact_path and Path(active.artifact_path).exists())
         finally:
             db.close()
