@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     @property
     def normalized_database_url(self) -> str:
         url = (self.DATABASE_URL or "").strip()
+        if url.startswith("psql "):
+            url = url[5:].strip()
+        url = url.strip().strip("'\"")
+        if not url:
+            return f"sqlite:///{(ROOT_DIR / 'smart_canteen.db').as_posix()}"
         if url.startswith("postgres://"):
             return "postgresql+psycopg://" + url[len("postgres://"):]
         if url.startswith("postgresql://"):
