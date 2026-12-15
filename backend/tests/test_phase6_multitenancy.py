@@ -347,3 +347,38 @@ def test_manual_data_creation_in_new_organization(client: TestClient, monkeypatc
     )
     assert gen.status_code == 200, gen.text
     _clear_rate_limits()
+
+
+def test_google_signin_creates_seeded_workspace_and_reuses_existing_user(client: TestClient, monkeypatch):
+    from backend.app.api import auth as auth_mod
+
+    _clear_rate_limits()
+    monkeypatch.setattr(auth_mod.settings, "GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
+
+    class FakeResp:
+        status_code = 200
+
+        def json(self):
+            return {
+                "aud": "test-google-client-id.apps.googleusercontent.com",
+                "email": "google.canteen@gmail.com",
+                "email_verified": "true",
+                "name": "Google Canteen Owner",
+            }
+
+    monkeypatch.setattr(auth_mod.httpx, "get", lambda *a, **kw: FakeResp())
+
+    # First sign-in creates personal org + 8 default items + can_manage=True
+    r1 = client.post("/api/v1/auth/google", json={"id_token": "fake-google-id-token"})
+    assert r1.status_code == 200, r1.text
+    d1 = r1.json()
+    assert d1["can_manage"] is True
+    assert d1["organization_id"] > 1
+    h = {"Authorization": f"Bearer {d1['access_token']}"}
+    assert len(client.get("/api/v1/food-items", headers=h).json()) == 8
+
+    # Second sign-in reuses same user & organization without error
+    r2 = client.post("/api/v1/auth/google", json={"id_token": "fake-google-id-token"})
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["organization_id"] == d1["organization_id"]
+    _clear_rate_limits()

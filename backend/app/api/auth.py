@@ -11,6 +11,7 @@ import httpx
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
@@ -233,7 +234,7 @@ def _create_personal_organization(db: Session, email: str, full_name: str) -> in
         )
     )
     db.flush()
-    seed_items_and_records(db, organization_id=int(org.id))
+    seed_items_and_records(db, organization_id=int(org.id), commit=False)
     return int(org.id)
 
 
@@ -564,14 +565,17 @@ def google_sign_in(payload: GoogleAuthRequest, response: Response, db: Session =
             detail="Google ID token is required (configure GOOGLE_CLIENT_ID for Google Sign-In).",
         )
 
-    user = db.query(User).filter((User.email == email) | (User.username == email)).first()
+    user = db.query(User).filter((func.lower(User.email) == email) | (func.lower(User.username) == email)).first()
+    if user and not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled.")
     if not user:
-        org_id = _create_personal_organization(db, email, full_name)
+        safe_name = str(full_name or "").strip()[:120] or email.split("@")[0][:120]
+        org_id = _create_personal_organization(db, email, safe_name)
         user = User(
             organization_id=org_id,
-            username=email,
+            username=email[:64],
             email=email,
-            full_name=full_name,
+            full_name=safe_name,
             password_hash=hash_password(secrets.token_urlsafe(24)),
             role="viewer",
             auth_provider="google",

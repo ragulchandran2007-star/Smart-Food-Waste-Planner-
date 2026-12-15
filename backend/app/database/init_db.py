@@ -5,6 +5,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
+from backend.app.core.logging_config import logger
 from backend.app.core.security import hash_password
 from backend.app.database.session import SessionLocal
 from backend.app.models.entities import (
@@ -81,7 +82,7 @@ def init_database(seed_if_empty: bool = False) -> None:
         db.close()
 
 
-def seed_items_and_records(db: Session, organization_id: int = 1) -> None:
+def seed_items_and_records(db: Session, organization_id: int = 1, commit: bool = True) -> None:
     if db.query(CostAssumption).filter(CostAssumption.organization_id == organization_id).count() == 0:
         db.add(
             CostAssumption(
@@ -169,8 +170,14 @@ def seed_items_and_records(db: Session, organization_id: int = 1) -> None:
         actor="System",
         organization_id=organization_id,
     )
-    db.commit()
-    _write_manifest(len(synth_rows), len(obs_rows), len(item_by_code))
+    if commit:
+        db.commit()
+    else:
+        db.flush()
+    try:
+        _write_manifest(len(synth_rows), len(obs_rows), len(item_by_code))
+    except Exception as exc:
+        logger.warning("Could not write dataset manifest: %s", exc)
 
 
 def _read_csv_rows(path: Path) -> list[dict]:
