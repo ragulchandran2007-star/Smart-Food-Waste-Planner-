@@ -1,4 +1,5 @@
-from typing import List, Optional
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -12,11 +13,11 @@ from backend.app.services.reconciliation import log_audit
 router = APIRouter(prefix="/events", tags=["Events"])
 
 
-@router.get("", response_model=List[EventOut])
+@router.get("", response_model=list[EventOut])
 def list_events(
-    status_filter: Optional[str] = None,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    status_filter: str | None = None,
 ):
     q = db.query(Event).filter(Event.organization_id == current_user.organization_id)
     if status_filter:
@@ -27,8 +28,8 @@ def list_events(
 @router.post("", response_model=EventOut, status_code=status.HTTP_201_CREATED)
 def create_event(
     payload: EventCreate,
-    db: Session = Depends(get_db),
-    manager: User = Depends(require_manager),
+    db: Annotated[Session, Depends(get_db)],
+    manager: Annotated[User, Depends(require_manager)],
 ):
     org_id = manager.organization_id
     ev = Event(organization_id=org_id, **payload.model_dump())
@@ -45,8 +46,8 @@ def create_event(
 def update_event(
     event_id: int,
     payload: EventUpdate,
-    db: Session = Depends(get_db),
-    manager: User = Depends(require_manager),
+    db: Annotated[Session, Depends(get_db)],
+    manager: Annotated[User, Depends(require_manager)],
 ):
     org_id = manager.organization_id
     ev = db.query(Event).filter(Event.id == event_id, Event.organization_id == org_id).first()
@@ -64,8 +65,8 @@ def update_event(
 @router.post("/{event_id}/cancel", response_model=EventOut)
 def cancel_event(
     event_id: int,
-    db: Session = Depends(get_db),
-    manager: User = Depends(require_manager),
+    db: Annotated[Session, Depends(get_db)],
+    manager: Annotated[User, Depends(require_manager)],
 ):
     """Cancel a planned event so demand forecasts & prep plans respond."""
     org_id = manager.organization_id
@@ -83,8 +84,8 @@ def cancel_event(
 @router.delete("/{event_id}")
 def delete_event(
     event_id: int,
-    db: Session = Depends(get_db),
-    manager: User = Depends(require_manager),
+    db: Annotated[Session, Depends(get_db)],
+    manager: Annotated[User, Depends(require_manager)],
 ):
     org_id = manager.organization_id
     ev = db.query(Event).filter(Event.id == event_id, Event.organization_id == org_id).first()

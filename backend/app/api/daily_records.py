@@ -1,7 +1,7 @@
 import csv
 import io
 from datetime import date
-from typing import List, Optional
+from typing import Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session

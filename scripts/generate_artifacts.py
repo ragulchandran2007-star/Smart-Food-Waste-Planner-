@@ -21,7 +21,6 @@ from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, S
 
 from backend.app.analytics.cost_simulator import (
     run_penalty_sensitivity_curve,
-    run_three_policy_simulation,
 )
 from backend.app.analytics.eda_service import compute_eda_report, generate_eda_figures
 from backend.app.core.config import get_settings
@@ -31,7 +30,6 @@ from backend.app.ml.decision_engine import recommend_preparation_quantity
 from backend.app.ml.forecaster import generate_forecasts_for_date, train_and_evaluate_models
 from backend.app.models.entities import (
     CostAssumption,
-    DailyRecord,
     Event,
     FoodItem,
     ModelMetric,

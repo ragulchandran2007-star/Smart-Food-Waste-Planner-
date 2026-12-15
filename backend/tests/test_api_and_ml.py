@@ -2,8 +2,6 @@ import os
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
 
 from backend.app.ml.censoring import evaluate_censoring_strategies
 from backend.app.ml.decision_engine import compute_newsvendor_expectations

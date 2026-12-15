@@ -4,7 +4,7 @@ Empirical Newsvendor Decision Engine (FR-03, FR-05, NFR-01)
 Uses empirical split-conformal residual distributions D = max(0, mu + r_k)
 instead of assuming Gaussian normality from [lower, upper] bounds.
 """
-from typing import Dict, List, Optional, Sequence
+from typing import Dict, Optional, Sequence
 import numpy as np
 
 from backend.app.ml.food_safety import apply_food_safety_constraints
