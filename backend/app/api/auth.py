@@ -246,6 +246,7 @@ def _token_for_user(user: User, response: Optional[Response] = None, remember_me
             samesite="lax",
             secure=(settings.APP_ENV == "production"),
             max_age=refresh_days * 86400,
+            path="/",
         )
     return TokenResponse(
         access_token=access_token,
@@ -310,7 +311,7 @@ def logout_session(
         revoke_raw_token(db, creds.credentials)
     if sc_refresh_token:
         revoke_raw_token(db, sc_refresh_token)
-    response.delete_cookie(key=REFRESH_COOKIE_NAME)
+    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/")
     return {"status": "ok"}
 
 
@@ -619,7 +620,7 @@ def delete_my_account(
                 db.delete(org)
 
     db.commit()
-    response.delete_cookie(key=REFRESH_COOKIE_NAME)
+    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/")
     return {"status": "deleted", "message": "Your account has been permanently deleted."}
 
 

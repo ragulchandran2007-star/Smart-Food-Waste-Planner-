@@ -23,10 +23,24 @@ import { ExplainDrawer } from "../components/ExplainDrawer";
 import { Badge, Card, EmptyState, ErrorState, SkeletonRows, UncertaintyBar } from "../components/ui";
 
 export const TodayPrepSheetPage: React.FC = () => {
-  const [planDate, setPlanDate] = useState<string>(() => getNextServiceDate());
-  const [mealSlot, setMealSlot] = useState<string>("");
-  const [policyName, setPolicyName] = useState<string>("Balanced");
-  const [shortagePenalty, setShortagePenalty] = useState<number>(25);
+  const { user, isManager } = useAuth();
+  const userKey = user?.email || user?.username || "anon";
+  const prefKey = `sc_prep_prefs_${userKey}`;
+  const guideKey = `sc_hide_welcome_guide_${userKey}`;
+
+  const readPrefs = () => {
+    try {
+      const raw = sessionStorage.getItem(prefKey);
+      return raw ? (JSON.parse(raw) as Partial<{ planDate: string; mealSlot: string; policyName: string; shortagePenalty: number }>) : {};
+    } catch {
+      return {};
+    }
+  };
+
+  const [planDate, setPlanDate] = useState<string>(() => readPrefs().planDate || getNextServiceDate());
+  const [mealSlot, setMealSlot] = useState<string>(() => readPrefs().mealSlot || "");
+  const [policyName, setPolicyName] = useState<string>(() => readPrefs().policyName || "Balanced");
+  const [shortagePenalty, setShortagePenalty] = useState<number>(() => readPrefs().shortagePenalty ?? 25);
   const [plans, setPlans] = useState<PreparationPlan[]>([]);
   const [acceptedIds, setAcceptedIds] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
@@ -37,20 +51,27 @@ export const TodayPrepSheetPage: React.FC = () => {
   const [overrideTarget, setOverrideTarget] = useState<PreparationPlan | null>(null);
   const [overrideQty, setOverrideQty] = useState<number>(0);
   const [overrideReason, setOverrideReason] = useState<string>("");
-  const [showGuide, setShowGuide] = useState<boolean>(() => localStorage.getItem("sc_hide_welcome_guide") !== "1");
+  const [showGuide, setShowGuide] = useState<boolean>(() => localStorage.getItem(guideKey) !== "1");
   const navigate = useNavigate();
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(prefKey, JSON.stringify({ planDate, mealSlot, policyName, shortagePenalty }));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [prefKey, planDate, mealSlot, policyName, shortagePenalty]);
 
   const toggleGuide = (open: boolean) => {
     setShowGuide(open);
     if (open) {
-      localStorage.removeItem("sc_hide_welcome_guide");
+      localStorage.removeItem(guideKey);
     } else {
-      localStorage.setItem("sc_hide_welcome_guide", "1");
+      localStorage.setItem(guideKey, "1");
     }
   };
 
   const { addToast } = useToast();
-  const { isManager } = useAuth();
 
   const loadExisting = async (targetDate = planDate) => {
     setLoading(true);

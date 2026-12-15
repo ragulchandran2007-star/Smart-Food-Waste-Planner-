@@ -26,6 +26,7 @@ import type {
 const API_BASE = "/api/v1";
 let inMemoryAccessToken: string | null = null;
 let inflightRefresh: Promise<string | null> | null = null;
+let inflightRefreshSession: Promise<LoginResponse> | null = null;
 
 export function getAuthToken(): string | null {
   return inMemoryAccessToken;
@@ -117,7 +118,13 @@ async function request<T>(path: string, options?: RequestInit, retried = false):
 export const api = {
   login: (username: string, password: string, remember_me = true) =>
     request<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ username, password, remember_me }) }),
-  refresh: () => request<LoginResponse>("/auth/refresh", { method: "POST" }),
+  refresh: (): Promise<LoginResponse> => {
+    if (inflightRefreshSession) return inflightRefreshSession;
+    inflightRefreshSession = request<LoginResponse>("/auth/refresh", { method: "POST" }).finally(() => {
+      inflightRefreshSession = null;
+    });
+    return inflightRefreshSession;
+  },
   logoutServer: () => request<{ status: string }>("/auth/logout", { method: "POST" }),
   deleteAccount: () => request<{ status: string; message: string }>("/auth/me", { method: "DELETE" }),
   register: (body: { email: string; full_name: string; password: string; invite_token?: string }) =>
