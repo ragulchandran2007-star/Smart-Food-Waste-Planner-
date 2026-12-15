@@ -37,6 +37,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       email: res.email,
       full_name: res.full_name,
       role: res.role,
+      organization_id: res.organization_id,
+      can_manage: res.can_manage,
       auth_provider: res.auth_provider,
     });
   };

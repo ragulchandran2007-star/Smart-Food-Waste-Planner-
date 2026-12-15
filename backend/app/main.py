@@ -92,6 +92,10 @@ async def request_id_and_logging_middleware(request: Request, call_next):
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         if settings.APP_ENV.strip().lower() == "production":
             response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+        if request.url.path.startswith("/assets/") and response.status_code == 200:
+            response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+        elif response.headers.get("content-type", "").startswith("text/html"):
+            response.headers.setdefault("Cache-Control", "no-cache")
         logger.info("%s %s -> %s (%sms)", request.method, request.url.path, response.status_code, elapsed_ms)
         return response
     finally:
