@@ -1,0 +1,3 @@
+search-path = ["."]
+site-packages-path = [".venv/Lib/site-packages"]
+project-excludes = ["**/.venv/**", "**/node_modules/**", "**/dist/**"]
