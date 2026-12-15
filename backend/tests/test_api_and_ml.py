@@ -11,6 +11,22 @@ from backend.app.ml.food_safety import apply_food_safety_constraints
 from backend.app.services.csv_service import sanitize_csv_cell
 
 
+@pytest.fixture(autouse=True)
+def _pin_seeded_dataset_today(monkeypatch):
+    """Pin date.today() to 2026-12-08 so 2026-12-xx seeded-data tests pass regardless of runner wall clock."""
+    from datetime import date as real_date
+    from backend.app.api import planner as planner_mod
+    from backend.app.ml import forecaster as forecaster_mod
+
+    class _PinnedDate(real_date):
+        @classmethod
+        def today(cls):
+            return real_date(2026, 12, 8)
+
+    monkeypatch.setattr(planner_mod, "date", _PinnedDate)
+    monkeypatch.setattr(forecaster_mod, "date", _PinnedDate)
+
+
 def test_health_and_dashboard(client: TestClient, viewer_headers: dict):
     res = client.get("/health")
     assert res.status_code == 200
