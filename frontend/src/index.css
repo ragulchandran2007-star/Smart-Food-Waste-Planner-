@@ -91,3 +91,9 @@ html.dark .sc-glass:hover {
     scroll-behavior: auto !important;
   }
 }
+
+/* Hide browser-native password reveal/clear icons so only our custom eye toggle appears */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
