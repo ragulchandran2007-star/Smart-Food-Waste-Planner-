@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Download, FileText } from "lucide-react";
-import { api } from "../services/api";
+import { api, downloadAuthenticatedFile } from "../services/api";
 import type { ReportTableResponse } from "../types";
 import { useToast } from "../components/ToastContext";
 import { Card, PageIntro } from "../components/ui";
@@ -45,7 +45,15 @@ export const ReportsPage: React.FC = () => {
   const exportUrl = (fmt: "csv" | "pdf") => {
     const sp = new URLSearchParams({ report_type: reportType, export_format: fmt });
     if (mealSlot) sp.set("meal_slot", mealSlot);
-    return `/api/v1/reports/generate?${sp.toString()}`;
+    return `/reports/generate?${sp.toString()}`;
+  };
+
+  const handleExport = async (fmt: "csv" | "pdf") => {
+    try {
+      await downloadAuthenticatedFile(exportUrl(fmt), `${reportType}_report.${fmt}`);
+    } catch (e: unknown) {
+      addToast(e instanceof Error ? e.message : "Export failed", "error");
+    }
   };
 
   return (
@@ -79,12 +87,12 @@ export const ReportsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <a href={exportUrl("csv")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">
+          <button type="button" onClick={() => handleExport("csv")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800">
             <Download className="h-4 w-4 text-[#16A34A]" /> Export CSV
-          </a>
-          <a href={exportUrl("pdf")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F172A] text-white text-xs font-medium">
+          </button>
+          <button type="button" onClick={() => handleExport("pdf")} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F172A] text-white text-xs font-medium">
             <FileText className="h-4 w-4" /> Export PDF
-          </a>
+          </button>
         </div>
       </Card>
 

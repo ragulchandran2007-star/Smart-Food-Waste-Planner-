@@ -126,6 +126,39 @@ async function request<T>(path: string, options?: RequestInit, retried = false):
   return res.json() as Promise<T>;
 }
 
+export async function downloadAuthenticatedFile(path: string, fallbackFilename: string, retried = false): Promise<void> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = {};
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_BASE}${path}`, {
+    credentials: "include",
+    headers,
+  });
+  if (res.status === 401 && !retried) {
+    const newToken = await trySilentRefresh();
+    if (newToken) {
+      return downloadAuthenticatedFile(path, fallbackFilename, true);
+    }
+  }
+  if (!res.ok) {
+    throw new Error(`Download failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const disp = res.headers.get("Content-Disposition") || "";
+  const match = disp.match(/filename="?([^";]+)"?/i);
+  const filename = match?.[1] || fallbackFilename;
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export const api = {
   login: (username: string, password: string, remember_me = true) =>
     request<LoginResponse>("/auth/login", { method: "POST", body: JSON.stringify({ username, password, remember_me }) }),

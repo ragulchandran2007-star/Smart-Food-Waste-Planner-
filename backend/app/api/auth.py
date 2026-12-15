@@ -12,6 +12,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.app.core.config import get_settings
@@ -234,7 +235,11 @@ def _create_personal_organization(db: Session, email: str, full_name: str) -> in
         )
     )
     db.flush()
-    seed_items_and_records(db, organization_id=int(org.id), commit=False)
+    try:
+        with db.begin_nested():
+            seed_items_and_records(db, organization_id=int(org.id), commit=False)
+    except Exception as exc:
+        logger.warning("Default template seeding skipped for org %s: %s", org.id, exc)
     return int(org.id)
 
 
@@ -586,8 +591,14 @@ def google_sign_in(payload: GoogleAuthRequest, response: Response, db: Session =
             is_active=True,
         )
         db.add(user)
-        db.commit()
-        db.refresh(user)
+        try:
+            db.commit()
+            db.refresh(user)
+        except IntegrityError:
+            db.rollback()
+            user = db.query(User).filter((func.lower(User.email) == email) | (func.lower(User.username) == email)).first()
+            if not user:
+                raise HTTPException(status_code=500, detail="Could not complete Google sign-in.")
     return _token_for_user(user, response, db=db)
 
 

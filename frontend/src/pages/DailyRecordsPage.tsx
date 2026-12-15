@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Plus, Upload, Download, AlertTriangle, CheckCircle2, Wrench, X, Edit2, Trash2 } from "lucide-react";
-import { api, getNextServiceDate } from "../services/api";
+import { api, downloadAuthenticatedFile, getNextServiceDate } from "../services/api";
 import type { CsvPreviewResponse, DailyRecord, FoodItem } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
@@ -255,12 +255,17 @@ export const DailyRecordsPage: React.FC = () => {
           >
             <Upload className="h-4 w-4 text-[#16A34A]" /> Import CSV
           </button>
-          <a
-            href="/api/v1/daily-records/export/csv"
+          <button
+            type="button"
+            onClick={() =>
+              downloadAuthenticatedFile("/daily-records/export/csv", "daily_records.csv").catch((err) =>
+                addToast(err instanceof Error ? err.message : "Download failed", "error"),
+              )
+            }
             className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
           >
             <Download className="h-4 w-4" /> Download CSV
-          </a>
+          </button>
           <button
             onClick={() => {
               if (!isManager) {

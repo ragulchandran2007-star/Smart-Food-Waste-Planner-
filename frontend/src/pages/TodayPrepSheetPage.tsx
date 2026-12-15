@@ -14,7 +14,7 @@ import {
   LogIn,
   X,
 } from "lucide-react";
-import { api, getNextServiceDate } from "../services/api";
+import { api, downloadAuthenticatedFile, getNextServiceDate } from "../services/api";
 import type { PreparationPlan } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
@@ -276,12 +276,18 @@ export const TodayPrepSheetPage: React.FC = () => {
                 <HelpCircle className="h-3.5 w-3.5 text-[#16A34A]" /> Guide
               </button>
             )}
-            <a
-              href="/api/v1/reports/generate?report_type=preparation_recommendations&export_format=pdf"
+            <button
+              type="button"
+              onClick={() =>
+                downloadAuthenticatedFile(
+                  "/reports/generate?report_type=preparation_recommendations&export_format=pdf",
+                  "kitchen_prep_sheet.pdf",
+                ).catch((err) => addToast(err instanceof Error ? err.message : "PDF download failed", "error"))
+              }
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               <FileText className="h-4 w-4 text-[#16A34A]" /> Print Kitchen PDF
-            </a>
+            </button>
             <button
               onClick={handleGenerate}
               disabled={generating}
