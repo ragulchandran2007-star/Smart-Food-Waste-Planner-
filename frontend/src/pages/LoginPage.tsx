@@ -40,14 +40,16 @@ export const LoginPage: React.FC = () => {
   const [resendCooldown, setResendCooldown] = useState(0);
   const [showSetPwd, setShowSetPwd] = useState(false);
   const [newPasswordAfterOtp, setNewPasswordAfterOtp] = useState("");
+  const [showNewPwdAfterOtp, setShowNewPwdAfterOtp] = useState(false);
   const otpInputsRef = useRef<Array<HTMLInputElement | null>>([]);
 
   // Register state
   const [regName, setRegName] = useState("");
   const [regEmail, setRegEmail] = useState("");
   const [regPassword, setRegPassword] = useState("");
+  const [showRegPassword, setShowRegPassword] = useState(false);
   const [regConfirm, setRegConfirm] = useState("");
-  const [regInviteToken, setRegInviteToken] = useState("");
+  const [showRegConfirm, setShowRegConfirm] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
 
   // Google local fallback
@@ -252,7 +254,7 @@ export const LoginPage: React.FC = () => {
     }
     setSubmitting(true);
     try {
-      await register(regEmail, regName, regPassword, regInviteToken.trim() || undefined);
+      await register(regEmail, regName, regPassword);
       addToast(`Account created for ${regEmail}. Please verify your email via OTP.`);
       setOtpEmail(regEmail);
       setLoginIdentifier(regEmail);
@@ -430,23 +432,28 @@ export const LoginPage: React.FC = () => {
                     <CheckCircle2 className="h-4 w-4 text-[#16A34A] shrink-0" />
                     <span>Email verified! Optionally create a password (8+ chars, letter + number).</span>
                   </div>
-                  <input
-                    type="password"
-                    required
-                    minLength={8}
-                    value={newPasswordAfterOtp}
-                    onChange={(e) => setNewPasswordAfterOtp(e.target.value)}
-                    placeholder="Create password (min 8 chars, letter + number)"
-                    className="w-full px-4 py-3 rounded-lg border border-slate-300 text-sm"
-                  />
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => navigate("/")} className="px-4 py-2.5 rounded-lg border border-slate-300 text-sm">
-                      Skip
-                    </button>
-                    <button type="submit" disabled={submitting} className="flex-1 py-2.5 rounded-lg bg-[#16A34A] text-white text-sm font-semibold">
-                      Save Password &amp; Continue
+                  <div className="relative">
+                    <input
+                      type={showNewPwdAfterOtp ? "text" : "password"}
+                      required
+                      minLength={8}
+                      value={newPasswordAfterOtp}
+                      onChange={(e) => setNewPasswordAfterOtp(e.target.value)}
+                      placeholder="Create password (min 8 chars, letter + number)"
+                      className="w-full px-4 pr-10 py-3 rounded-lg border border-slate-300 text-sm"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPwdAfterOtp((s) => !s)}
+                      aria-label={showNewPwdAfterOtp ? "Hide password" : "Show password"}
+                      className="absolute right-3 top-3 text-slate-400 hover:text-slate-700"
+                    >
+                      {showNewPwdAfterOtp ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
+                  <button type="submit" disabled={submitting} className="w-full py-2.5 rounded-lg bg-[#16A34A] text-white text-sm font-semibold">
+                    Save Password &amp; Continue
+                  </button>
                 </form>
               ) : !otpSent ? (
                 <form onSubmit={handleRequestOtp} className="space-y-4">
@@ -619,36 +626,49 @@ export const LoginPage: React.FC = () => {
                   placeholder="Email Address"
                   className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm"
                 />
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="Create Password (8+ chars, letter + number)"
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm"
-                />
+                <div className="relative">
+                  <input
+                    type={showRegPassword ? "text" : "password"}
+                    required
+                    minLength={8}
+                    value={regPassword}
+                    onChange={(e) => setRegPassword(e.target.value)}
+                    placeholder="Create Password (8+ chars, letter + number)"
+                    className="w-full px-4 pr-10 py-2.5 rounded-lg border border-slate-300 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowRegPassword((s) => !s)}
+                    aria-label={showRegPassword ? "Hide password" : "Show password"}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  >
+                    {showRegPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
                 <div className="flex gap-3 text-[11px]">
                   <span className={pwdLongEnough ? "text-[#16A34A] font-semibold" : "text-slate-400"}>✓ 8+ chars</span>
                   <span className={pwdHasLetter ? "text-[#16A34A] font-semibold" : "text-slate-400"}>✓ Letter</span>
                   <span className={pwdHasNumber ? "text-[#16A34A] font-semibold" : "text-slate-400"}>✓ Number</span>
                 </div>
-                <input
-                  type="password"
-                  required
-                  minLength={8}
-                  value={regConfirm}
-                  onChange={(e) => setRegConfirm(e.target.value)}
-                  placeholder="Confirm Password"
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm"
-                />
-                <input
-                  type="text"
-                  value={regInviteToken}
-                  onChange={(e) => setRegInviteToken(e.target.value)}
-                  placeholder="Staff Invite Token (optional)"
-                  className="w-full px-4 py-2.5 rounded-lg border border-slate-300 text-sm"
-                />
+                <div className="relative">
+                  <input
+                    type={showRegConfirm ? "text" : "password"}
+                    required
+                    minLength={8}
+                    value={regConfirm}
+                    onChange={(e) => setRegConfirm(e.target.value)}
+                    placeholder="Confirm Password"
+                    className="w-full px-4 pr-10 py-2.5 rounded-lg border border-slate-300 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowRegConfirm((s) => !s)}
+                    aria-label={showRegConfirm ? "Hide confirm password" : "Show confirm password"}
+                    className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  >
+                    {showRegConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
                 <button type="submit" disabled={submitting} className="w-full py-3 rounded-lg bg-[#16A34A] hover:bg-[#059669] text-white text-sm font-semibold">
                   {submitting ? "Creating account..." : "Create Account"}
                 </button>
