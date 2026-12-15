@@ -232,6 +232,8 @@ def _create_personal_organization(db: Session, email: str, full_name: str) -> in
             is_active=True,
         )
     )
+    db.flush()
+    seed_items_and_records(db, organization_id=int(org.id))
     return int(org.id)
 
 

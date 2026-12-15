@@ -3,7 +3,6 @@ import { Download, FileText } from "lucide-react";
 import { api } from "../services/api";
 import type { ReportTableResponse } from "../types";
 import { useToast } from "../components/ToastContext";
-import { AssumptionsBadge } from "../components/AssumptionsBadge";
 import { Card, PageIntro } from "../components/ui";
 
 const REPORT_TYPES = [
@@ -88,10 +87,6 @@ export const ReportsPage: React.FC = () => {
           </a>
         </div>
       </Card>
-
-      <div className="flex justify-end">
-        <AssumptionsBadge />
-      </div>
 
       {report && (
         <Card className="overflow-hidden">

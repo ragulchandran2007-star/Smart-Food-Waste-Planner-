@@ -159,9 +159,12 @@ def test_different_email_signups_get_separate_organizations(client: TestClient, 
     assert me2["organization_id"] != 1
     assert me1["organization_id"] != me2["organization_id"]
 
-    # Neither user sees Org 1's 8 seeded items
-    assert client.get("/api/v1/food-items", headers={"Authorization": f"Bearer {tok1}"}).json() == []
-    assert client.get("/api/v1/food-items", headers={"Authorization": f"Bearer {tok2}"}).json() == []
+    # Each user gets their own isolated copy of the 8 default template items
+    items1 = client.get("/api/v1/food-items", headers={"Authorization": f"Bearer {tok1}"}).json()
+    items2 = client.get("/api/v1/food-items", headers={"Authorization": f"Bearer {tok2}"}).json()
+    assert len(items1) == 8
+    assert len(items2) == 8
+    assert {i["id"] for i in items1}.isdisjoint({i["id"] for i in items2})
     _clear_rate_limits()
 
 
@@ -191,28 +194,23 @@ def test_load_sample_data_populates_only_caller_organization(client: TestClient,
     assert v2.status_code == 200
     h2 = {"Authorization": f"Bearer {v2.json()['access_token']}"}
 
-    # Both start empty
-    assert client.get("/api/v1/food-items", headers=h1).json() == []
-    assert client.get("/api/v1/food-items", headers=h2).json() == []
+    # Both start with their own isolated 8 default template items
+    assert len(client.get("/api/v1/food-items", headers=h1).json()) == 8
+    assert len(client.get("/api/v1/food-items", headers=h2).json()) == 8
 
-    # User 1 loads sample dataset even when DEMO_MODE is False
+    # User 1 calls load-sample-data even when DEMO_MODE is False
     res = client.post("/api/v1/auth/load-sample-data", headers=h1)
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["status"] == "ok"
-    assert body["already_populated"] is False
-    assert body["model_version"]
+    assert body["already_populated"] is True
 
-    # User 1 now has 8 items, daily records, events, and an active model
+    # User 1 has 8 items, daily records, events, and can generate/train an active model
     assert len(client.get("/api/v1/food-items", headers=h1).json()) == 8
     assert client.get("/api/v1/daily-records?page=1&page_size=5", headers=h1).json()["total"] > 0
     assert len(client.get("/api/v1/events", headers=h1).json()) >= 1
+    assert client.post("/api/v1/ml/train", headers=h1, json={"censoring_strategy": "em_censored_imputation"}).status_code == 200
     assert client.get("/api/v1/ml/models/active", headers=h1).status_code == 200
-
-    # Calling again is idempotent
-    res_again = client.post("/api/v1/auth/load-sample-data", headers=h1)
-    assert res_again.status_code == 200
-    assert res_again.json()["already_populated"] is True
 
     # User 1 can edit and delete sample items, daily records, and events
     sample_items = client.get("/api/v1/food-items", headers=h1).json()
@@ -230,9 +228,10 @@ def test_load_sample_data_populates_only_caller_organization(client: TestClient,
     assert client.put(f"/api/v1/events/{first_ev['id']}", headers=h1, json={"title": "Edited Event"}).status_code == 200
     assert client.delete(f"/api/v1/events/{first_ev['id']}", headers=h1).status_code == 200
 
-    # User 2's organization remains completely empty
-    assert client.get("/api/v1/food-items", headers=h2).json() == []
-    assert client.get("/api/v1/daily-records?page=1&page_size=5", headers=h2).json()["total"] == 0
+    # User 2's 8 items remain active and unaffected
+    u2_items = client.get("/api/v1/food-items", headers=h2).json()
+    assert len(u2_items) == 8
+    assert all(it["is_active"] for it in u2_items)
     _clear_rate_limits()
 
 
@@ -256,15 +255,15 @@ def test_manual_data_creation_in_new_organization(client: TestClient, monkeypatc
     assert v.status_code == 200
     headers = {"Authorization": f"Bearer {v.json()['access_token']}"}
 
-    # 1. Create two food items manually (same name as Org 1's Masala Dosa + decimal prices + whitespace)
+    # 1. Create two food items manually (with decimal prices + whitespace)
     fi1 = client.post(
         "/api/v1/food-items",
         headers=headers,
         json={
-            "item_code": " ITEM-001 ",
-            "name": " Masala Dosa ",
-            "category": " South Indian ",
-            "meal_slot": "Breakfast",
+            "item_code": " ITEM-901 ",
+            "name": " Paneer Tikka Roll ",
+            "category": " Snacks ",
+            "meal_slot": "Snacks",
             "selling_price": 52.5,
             "preparation_cost": 21.25,
             "price_band": "Budget",
@@ -276,15 +275,15 @@ def test_manual_data_creation_in_new_organization(client: TestClient, monkeypatc
     )
     assert fi1.status_code == 201, fi1.text
     item1 = fi1.json()
-    assert item1["item_code"] == "ITEM-001"
-    assert item1["name"] == "Masala Dosa"
+    assert item1["item_code"] == "ITEM-901"
+    assert item1["name"] == "Paneer Tikka Roll"
 
     fi2 = client.post(
         "/api/v1/food-items",
         headers=headers,
         json={
-            "item_code": "ITEM-002",
-            "name": "Idli Sambar",
+            "item_code": "ITEM-902",
+            "name": "Rava Kesari Cup",
             "category": "South Indian",
             "meal_slot": "Breakfast",
             "selling_price": 40.0,
@@ -299,7 +298,7 @@ def test_manual_data_creation_in_new_organization(client: TestClient, monkeypatc
     assert fi2.status_code == 201, fi2.text
 
     # Updating item2 to item1's name returns 400 cleanly (not 500 IntegrityError)
-    dup_upd = client.put(f"/api/v1/food-items/{fi2.json()['id']}", headers=headers, json={"name": "masala dosa"})
+    dup_upd = client.put(f"/api/v1/food-items/{fi2.json()['id']}", headers=headers, json={"name": "paneer tikka roll"})
     assert dup_upd.status_code == 400
 
     # 2. Create a manual daily record for item1
@@ -308,7 +307,7 @@ def test_manual_data_creation_in_new_organization(client: TestClient, monkeypatc
         headers=headers,
         json={
             "service_date": "2026-12-10",
-            "meal_slot": "Breakfast",
+            "meal_slot": "Snacks",
             "item_id": item1["id"],
             "units_prepared": 50,
             "units_sold": 45,
@@ -333,19 +332,18 @@ def test_manual_data_creation_in_new_organization(client: TestClient, monkeypatc
     )
     assert ev.status_code == 201, ev.text
 
-    # 4. Cost assumptions auto-initialize for new organizations (no 404/500)
+    # 4. Cost assumptions are configured for new organizations (no 404/500)
     ca = client.get("/api/v1/planner/assumptions", headers=headers)
     assert ca.status_code == 200, ca.text
     ca_upd = client.put("/api/v1/planner/assumptions", headers=headers, json={"shortage_penalty_per_unit": 30.0})
     assert ca_upd.status_code == 200, ca_upd.text
     assert ca_upd.json()["shortage_penalty_per_unit"] == 30.0
 
-    # 5. Generating a plan with < 21 days of manual history returns a clear 400 (not 500)
+    # 5. Generating a plan works with the pre-seeded history
     gen = client.post(
         "/api/v1/planner/generate",
         headers=headers,
         json={"plan_date": "2026-12-16", "policy_name": "Balanced"},
     )
-    assert gen.status_code == 400, gen.text
-    assert "21 service days" in gen.json()["detail"]
+    assert gen.status_code == 200, gen.text
     _clear_rate_limits()
