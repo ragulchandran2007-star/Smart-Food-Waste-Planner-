@@ -22,8 +22,8 @@ export const LiveAmbientBackground: React.FC<LiveAmbientBackgroundProps> = ({ da
       <div
         className={`absolute inset-0 transition-colors duration-300 ${
           dark
-            ? "bg-[#090D16]/78 backdrop-blur-[2px]"
-            : "bg-[#F8FAFC]/76 backdrop-blur-[2px]"
+            ? "bg-[#090D16]/72"
+            : "bg-white/62"
         }`}
       />
       <div
