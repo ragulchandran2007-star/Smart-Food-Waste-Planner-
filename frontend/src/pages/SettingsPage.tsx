@@ -32,7 +32,7 @@ export const SettingsPage: React.FC = () => {
     e.preventDefault();
     if (!form) return;
     if (!isManager) {
-      addToast("Sign in as Demo Manager to update cost assumptions.", "warning");
+      addToast("Sign in as a Manager to update cost assumptions.", "warning");
       return;
     }
     try {
@@ -53,7 +53,7 @@ export const SettingsPage: React.FC = () => {
 
   const handleResetDemo = async () => {
     if (!isManager) {
-      addToast("Sign in as Demo Manager to reset demo data.", "warning");
+      addToast("Sign in as a Manager to reset dataset.", "warning");
       return;
     }
     setResetting(true);
@@ -250,7 +250,7 @@ export const SettingsPage: React.FC = () => {
 
       <Card className="p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h3 className="text-sm font-semibold">Reset Demo Dataset</h3>
+          <h3 className="text-sm font-semibold">Reset Dataset</h3>
           <p className="text-xs text-[#64748B] mt-0.5">Restore seeded 54-day synthetic + 2-day observed spot records and events.</p>
         </div>
         <button
@@ -258,7 +258,7 @@ export const SettingsPage: React.FC = () => {
           disabled={resetting}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
         >
-          <RotateCcw className="h-4 w-4" /> {resetting ? "Resetting..." : "Reset Demo Data"}
+          <RotateCcw className="h-4 w-4" /> {resetting ? "Resetting..." : "Reset Data"}
         </button>
       </Card>
         </div>
