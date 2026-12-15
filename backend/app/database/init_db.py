@@ -122,6 +122,7 @@ def seed_items_and_records(db: Session, organization_id: int = 1, commit: bool =
     synth_rows = _read_csv_rows(synth_csv)
     obs_rows = _read_csv_rows(obs_csv) if obs_csv.exists() else []
 
+    record_objs = []
     for r in synth_rows + obs_rows:
         item = item_by_code.get(r["item_id"])
         if not item:
@@ -137,7 +138,7 @@ def seed_items_and_records(db: Session, organization_id: int = 1, commit: bool =
         status, diff = compute_reconciliation(prep, sold, leftover, other_disp)
         censored = detect_stock_out_censoring(prep, sold, leftover, stock_out, is_closure)
 
-        db.add(
+        record_objs.append(
             DailyRecord(
                 organization_id=organization_id,
                 service_date=date.fromisoformat(r["service_date"]),
@@ -160,6 +161,9 @@ def seed_items_and_records(db: Session, organization_id: int = 1, commit: bool =
                 notes=r.get("notes") or None,
             )
         )
+
+    if record_objs:
+        db.bulk_save_objects(record_objs)
 
     log_audit(
         db,

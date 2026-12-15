@@ -44,6 +44,7 @@ from backend.app.models.entities import (
     Event,
     FoodItem,
     ManagerOverride,
+    ModelVersion,
     Organization,
     OtpCode,
     PreparationPlan,
@@ -667,6 +668,27 @@ def load_sample_data_for_workspace(
     org_id = user.organization_id
     existing_items = db.query(FoodItem).filter(FoodItem.organization_id == org_id).count()
     if existing_items > 0:
+        has_model = (
+            db.query(ModelVersion.id)
+            .filter(ModelVersion.organization_id == org_id, ModelVersion.is_active == True)
+            .first()
+            is not None
+        )
+        if not has_model:
+            rec_days = (
+                db.query(DailyRecord.service_date)
+                .filter(DailyRecord.organization_id == org_id)
+                .distinct()
+                .count()
+            )
+            if rec_days >= 21:
+                mv = train_and_evaluate_models(db, organization_id=org_id)
+                return {
+                    "status": "ok",
+                    "already_populated": True,
+                    "model_version": mv.version_tag,
+                    "message": "Workspace dataset is ready and your forecast model has been trained.",
+                }
         return {
             "status": "ok",
             "already_populated": True,

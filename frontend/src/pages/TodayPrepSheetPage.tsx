@@ -45,6 +45,7 @@ export const TodayPrepSheetPage: React.FC = () => {
   const [acceptedIds, setAcceptedIds] = useState<Record<number, boolean>>({});
   const [loading, setLoading] = useState<boolean>(true);
   const [generating, setGenerating] = useState<boolean>(false);
+  const [loadingSample, setLoadingSample] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const [explainPlan, setExplainPlan] = useState<PreparationPlan | null>(null);
@@ -88,18 +89,26 @@ export const TodayPrepSheetPage: React.FC = () => {
 
   useEffect(() => {
     loadExisting(planDate);
-  }, []);
+  }, [planDate]);
 
   const handleLoadSample = async () => {
-    setGenerating(true);
+    if (loadingSample) return;
+    setLoadingSample(true);
+    setError(null);
     try {
       const res = await api.loadSampleData();
       addToast(res.message);
-      await loadExisting(planDate);
+      const generated = await api.generatePlan({
+        plan_date: planDate,
+        meal_slot: mealSlot || undefined,
+        policy_name: policyName,
+        shortage_penalty_per_unit: shortagePenalty,
+      });
+      setPlans(generated);
     } catch (e: unknown) {
       addToast(e instanceof Error ? e.message : "Failed to load sample dataset", "error");
     } finally {
-      setGenerating(false);
+      setLoadingSample(false);
     }
   };
 
@@ -373,7 +382,7 @@ export const TodayPrepSheetPage: React.FC = () => {
           <EmptyState
             title={`No Prep Sheet for ${planDate} yet`}
             description="Load our 56-day sample canteen dataset to populate menu items, daily sales, events, and forecasts—or add your own items in Food Inventory."
-            actionLabel={generating ? "Loading..." : "Load Sample Dataset"}
+            actionLabel={loadingSample ? "Loading & Generating..." : "Load Sample Dataset"}
             onAction={handleLoadSample}
           />
         </div>

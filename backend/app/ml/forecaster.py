@@ -240,7 +240,7 @@ def _make_candidates() -> Dict[str, Any]:
             Pipeline(
                 [
                     ("prep", preprocessor),
-                    ("model", RandomForestRegressor(n_estimators=180, max_depth=9, min_samples_leaf=2, random_state=42)),
+                    ("model", RandomForestRegressor(n_estimators=80, max_depth=9, min_samples_leaf=2, random_state=42)),
                 ]
             ),
         ),
@@ -249,7 +249,7 @@ def _make_candidates() -> Dict[str, Any]:
             Pipeline(
                 [
                     ("prep", preprocessor),
-                    ("model", HistGradientBoostingRegressor(max_iter=180, max_depth=5, learning_rate=0.06, random_state=42)),
+                    ("model", HistGradientBoostingRegressor(max_iter=80, max_depth=5, learning_rate=0.08, random_state=42)),
                 ]
             ),
         ),
