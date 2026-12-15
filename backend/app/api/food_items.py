@@ -1,5 +1,6 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.app.core.security import get_current_user, require_manager
@@ -43,13 +44,23 @@ def create_food_item(
     manager: User = Depends(require_manager),
 ):
     org_id = manager.organization_id
+    code_clean = payload.item_code.strip()
+    name_clean = payload.name.strip()
+    cat_clean = payload.category.strip()
     if (
         db.query(FoodItem)
-        .filter(FoodItem.organization_id == org_id, ((FoodItem.item_code == payload.item_code) | (FoodItem.name == payload.name)))
+        .filter(
+            FoodItem.organization_id == org_id,
+            (func.lower(FoodItem.item_code) == code_clean.lower()) | (func.lower(FoodItem.name) == name_clean.lower()),
+        )
         .first()
     ):
         raise HTTPException(status_code=400, detail="Food item with this code or name already exists.")
-    item = FoodItem(organization_id=org_id, **payload.model_dump())
+    data = payload.model_dump()
+    data["item_code"] = code_clean
+    data["name"] = name_clean
+    data["category"] = cat_clean
+    item = FoodItem(organization_id=org_id, **data)
     db.add(item)
     db.flush()
     log_audit(db, "CREATE_FOOD_ITEM", "FoodItem", item.item_code, f"Created {item.name} ({item.meal_slot}).", actor=manager.username, organization_id=org_id)
@@ -79,6 +90,21 @@ def update_food_item(
     if not item:
         raise HTTPException(status_code=404, detail="Food item not found.")
     updates = payload.model_dump(exclude_unset=True)
+    if "name" in updates and updates["name"] is not None:
+        updates["name"] = updates["name"].strip()
+        dup_name = (
+            db.query(FoodItem)
+            .filter(
+                FoodItem.organization_id == org_id,
+                FoodItem.id != item_id,
+                func.lower(FoodItem.name) == updates["name"].lower(),
+            )
+            .first()
+        )
+        if dup_name:
+            raise HTTPException(status_code=400, detail="Another food item with this name already exists.")
+    if "category" in updates and updates["category"] is not None:
+        updates["category"] = updates["category"].strip()
     for k, v in updates.items():
         setattr(item, k, v)
     if item.min_prep_qty > item.max_prep_capacity:

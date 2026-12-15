@@ -32,6 +32,7 @@ export const DailyRecordsPage: React.FC = () => {
     other_disposal_units: 0,
     stock_out_flag: false,
     stock_out_time: "",
+    price_band: "Standard",
     day_type: "Weekday",
     event_flag: false,
     is_closure_day: false,
@@ -48,8 +49,16 @@ export const DailyRecordsPage: React.FC = () => {
       setRecords(recRes.items);
       setTotal(recRes.total);
       setItems(itemRes);
-      if (itemRes.length > 0 && form.item_id === 1) {
-        setForm((f) => ({ ...f, item_id: itemRes[0].id, meal_slot: itemRes[0].meal_slot }));
+      if (itemRes.length > 0) {
+        setForm((f) => {
+          if (itemRes.some((it) => it.id === f.item_id)) return f;
+          return {
+            ...f,
+            item_id: itemRes[0].id,
+            meal_slot: itemRes[0].meal_slot,
+            price_band: itemRes[0].price_band || "Standard",
+          };
+        });
       }
     } catch (e: unknown) {
       addToast(e instanceof Error ? e.message : "Failed to load records", "error");
@@ -62,10 +71,17 @@ export const DailyRecordsPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const selectedItem = items.find((it) => it.id === Number(form.item_id));
+    if (!selectedItem) {
+      addToast("Please add a food item in Food Inventory first.", "error");
+      return;
+    }
     try {
       const res = await api.createDailyRecord({
         ...form,
-        item_id: Number(form.item_id),
+        item_id: selectedItem.id,
+        meal_slot: selectedItem.meal_slot,
+        price_band: selectedItem.price_band || form.price_band || "Standard",
         units_prepared: Number(form.units_prepared),
         units_sold: Number(form.units_sold),
         leftover_units: Number(form.leftover_units),
@@ -360,16 +376,26 @@ export const DailyRecordsPage: React.FC = () => {
                 <label htmlFor="daily-food-item" className="block text-xs font-medium mb-1">Food Item</label>
                 <select
                   id="daily-food-item"
-                  value={form.item_id}
+                  disabled={items.length === 0}
+                  value={items.some((x) => x.id === form.item_id) ? form.item_id : ""}
                   onChange={(e) => {
                     const it = items.find((x) => x.id === Number(e.target.value));
-                    setForm({ ...form, item_id: Number(e.target.value), meal_slot: it?.meal_slot || form.meal_slot });
+                    setForm({
+                      ...form,
+                      item_id: Number(e.target.value),
+                      meal_slot: it?.meal_slot || form.meal_slot,
+                      price_band: it?.price_band || "Standard",
+                    });
                   }}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 disabled:opacity-60"
                 >
-                  {items.map((it) => (
-                    <option key={it.id} value={it.id}>{it.item_code} — {it.name}</option>
-                  ))}
+                  {items.length === 0 ? (
+                    <option value="">No food items yet — add one in Food Inventory</option>
+                  ) : (
+                    items.map((it) => (
+                      <option key={it.id} value={it.id}>{it.item_code} — {it.name}</option>
+                    ))
+                  )}
                 </select>
               </div>
               <div>
@@ -400,7 +426,7 @@ export const DailyRecordsPage: React.FC = () => {
               </div>
               <div className="sm:col-span-2 flex justify-end gap-2 mt-3">
                 <button type="button" onClick={() => setAddOpen(false)} className="px-4 py-2 rounded-lg border text-sm">Cancel</button>
-                <button type="submit" className="px-4 py-2 rounded-lg bg-[#16A34A] text-white text-sm font-medium">Save & Reconcile</button>
+                <button type="submit" disabled={items.length === 0} className="px-4 py-2 rounded-lg bg-[#16A34A] text-white text-sm font-medium disabled:opacity-50">Save & Reconcile</button>
               </div>
             </form>
           </Card>

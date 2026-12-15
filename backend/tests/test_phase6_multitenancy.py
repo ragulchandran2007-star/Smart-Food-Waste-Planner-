@@ -218,3 +218,118 @@ def test_load_sample_data_populates_only_caller_organization(client: TestClient,
     assert client.get("/api/v1/food-items", headers=h2).json() == []
     assert client.get("/api/v1/daily-records?page=1&page_size=5", headers=h2).json()["total"] == 0
     _clear_rate_limits()
+
+
+def test_manual_data_creation_in_new_organization(client: TestClient, monkeypatch):
+    from backend.app.api import auth as auth_mod
+
+    _clear_rate_limits()
+    monkeypatch.setattr(auth_mod.settings, "SMTP_HOST", "smtp.example.com")
+    monkeypatch.setattr(auth_mod.settings, "SMTP_USER", "noreply@example.com")
+    monkeypatch.setattr(auth_mod.settings, "SMTP_PASSWORD", "test-pass")
+    codes = {}
+
+    def fake_send(to_email: str, code: str, purpose: str) -> bool:
+        codes[to_email] = code
+        return True
+
+    monkeypatch.setattr(auth_mod, "_send_otp_email", fake_send)
+
+    assert client.post("/api/v1/auth/otp/request", json={"email": "manual.owner@campus.edu", "purpose": "login"}).status_code == 200
+    v = client.post("/api/v1/auth/otp/verify", json={"email": "manual.owner@campus.edu", "otp": codes["manual.owner@campus.edu"]})
+    assert v.status_code == 200
+    headers = {"Authorization": f"Bearer {v.json()['access_token']}"}
+
+    # 1. Create two food items manually (same name as Org 1's Masala Dosa + decimal prices + whitespace)
+    fi1 = client.post(
+        "/api/v1/food-items",
+        headers=headers,
+        json={
+            "item_code": " ITEM-001 ",
+            "name": " Masala Dosa ",
+            "category": " South Indian ",
+            "meal_slot": "Breakfast",
+            "selling_price": 52.5,
+            "preparation_cost": 21.25,
+            "price_band": "Budget",
+            "shelf_life_hours": 3.5,
+            "perishability": "High",
+            "min_prep_qty": 10,
+            "max_prep_capacity": 120,
+        },
+    )
+    assert fi1.status_code == 201, fi1.text
+    item1 = fi1.json()
+    assert item1["item_code"] == "ITEM-001"
+    assert item1["name"] == "Masala Dosa"
+
+    fi2 = client.post(
+        "/api/v1/food-items",
+        headers=headers,
+        json={
+            "item_code": "ITEM-002",
+            "name": "Idli Sambar",
+            "category": "South Indian",
+            "meal_slot": "Breakfast",
+            "selling_price": 40.0,
+            "preparation_cost": 16.0,
+            "price_band": "Budget",
+            "shelf_life_hours": 4.0,
+            "perishability": "Medium",
+            "min_prep_qty": 10,
+            "max_prep_capacity": 150,
+        },
+    )
+    assert fi2.status_code == 201, fi2.text
+
+    # Updating item2 to item1's name returns 400 cleanly (not 500 IntegrityError)
+    dup_upd = client.put(f"/api/v1/food-items/{fi2.json()['id']}", headers=headers, json={"name": "masala dosa"})
+    assert dup_upd.status_code == 400
+
+    # 2. Create a manual daily record for item1
+    dr = client.post(
+        "/api/v1/daily-records",
+        headers=headers,
+        json={
+            "service_date": "2026-12-10",
+            "meal_slot": "Breakfast",
+            "item_id": item1["id"],
+            "units_prepared": 50,
+            "units_sold": 45,
+            "leftover_units": 5,
+            "other_disposal_units": 0,
+        },
+    )
+    assert dr.status_code == 201, dr.text
+    assert dr.json()["reconciliation_status"] == "matched"
+
+    # 3. Create a manual event
+    ev = client.post(
+        "/api/v1/events",
+        headers=headers,
+        json={
+            "title": "Campus Tech Day",
+            "event_date": "2026-12-20",
+            "event_type": "Campus Event",
+            "expected_impact_pct": 25.0,
+            "affected_meal_slots": "Breakfast,Lunch",
+        },
+    )
+    assert ev.status_code == 201, ev.text
+
+    # 4. Cost assumptions auto-initialize for new organizations (no 404/500)
+    ca = client.get("/api/v1/planner/assumptions", headers=headers)
+    assert ca.status_code == 200, ca.text
+    ca_upd = client.put("/api/v1/planner/assumptions", headers=headers, json={"shortage_penalty_per_unit": 30.0})
+    assert ca_upd.status_code == 200, ca_upd.text
+    assert ca_upd.json()["shortage_penalty_per_unit"] == 30.0
+
+    # 5. Generating a plan with < 21 days of manual history returns a clear 400 (not 500)
+    gen = client.post(
+        "/api/v1/planner/generate",
+        headers=headers,
+        json={"plan_date": "2026-12-16", "policy_name": "Balanced"},
+    )
+    assert gen.status_code == 400, gen.text
+    assert "21 service days" in gen.json()["detail"]
+    _clear_rate_limits()

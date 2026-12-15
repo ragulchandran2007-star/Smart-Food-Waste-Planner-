@@ -60,32 +60,73 @@ export const FoodItemsPage: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const itemCode = String(form.item_code || "").trim();
+    const name = String(form.name || "").trim();
+    const category = String(form.category || "").trim();
+    const sellingPrice = Number(form.selling_price);
+    const prepCost = Number(form.preparation_cost);
+    const shelfLife = Number(form.shelf_life_hours);
+    const minPrep = Number(form.min_prep_qty);
+    const maxCap = Number(form.max_prep_capacity);
+
+    if (!editingId && itemCode.length < 2) {
+      addToast("Item Code must be at least 2 characters.", "error");
+      return;
+    }
+    if (name.length < 2) {
+      addToast("Item Name must be at least 2 characters.", "error");
+      return;
+    }
+    if (category.length < 2) {
+      addToast("Category must be at least 2 characters.", "error");
+      return;
+    }
+    if (!(sellingPrice > 0) || !(prepCost > 0)) {
+      addToast("Selling Price and Prep Cost must be greater than 0.", "error");
+      return;
+    }
+    if (prepCost >= sellingPrice) {
+      addToast("Prep Cost must be less than Selling Price.", "error");
+      return;
+    }
+    if (!(shelfLife > 0 && shelfLife <= 72)) {
+      addToast("Shelf Life must be between 0.1 and 72 hours.", "error");
+      return;
+    }
+    if (minPrep < 0 || maxCap < 1 || minPrep > maxCap) {
+      addToast("Min Prep Qty must be 0 or more and cannot exceed Max Capacity.", "error");
+      return;
+    }
+
     try {
       if (editingId) {
         await api.updateFoodItem(editingId, {
-          name: form.name,
-          category: form.category,
+          name,
+          category,
           meal_slot: form.meal_slot,
-          selling_price: Number(form.selling_price),
-          preparation_cost: Number(form.preparation_cost),
+          selling_price: sellingPrice,
+          preparation_cost: prepCost,
           price_band: form.price_band,
-          shelf_life_hours: Number(form.shelf_life_hours),
+          shelf_life_hours: shelfLife,
           perishability: form.perishability,
-          min_prep_qty: Number(form.min_prep_qty),
-          max_prep_capacity: Number(form.max_prep_capacity),
+          min_prep_qty: minPrep,
+          max_prep_capacity: maxCap,
           is_active: Boolean(form.is_active),
         });
-        addToast(`Updated ${form.name}`);
+        addToast(`Updated ${name}`);
       } else {
         await api.createFoodItem({
           ...form,
-          selling_price: Number(form.selling_price),
-          preparation_cost: Number(form.preparation_cost),
-          shelf_life_hours: Number(form.shelf_life_hours),
-          min_prep_qty: Number(form.min_prep_qty),
-          max_prep_capacity: Number(form.max_prep_capacity),
+          item_code: itemCode,
+          name,
+          category,
+          selling_price: sellingPrice,
+          preparation_cost: prepCost,
+          shelf_life_hours: shelfLife,
+          min_prep_qty: minPrep,
+          max_prep_capacity: maxCap,
         });
-        addToast(`Added ${form.name}`);
+        addToast(`Added ${name}`);
       }
       setModalOpen(false);
       load();
@@ -249,6 +290,8 @@ export const FoodItemsPage: React.FC = () => {
                 <label className="block text-xs font-medium mb-1">Item Code</label>
                 <input
                   required
+                  minLength={2}
+                  maxLength={32}
                   disabled={Boolean(editingId)}
                   value={form.item_code}
                   onChange={(e) => setForm({ ...form, item_code: e.target.value })}
@@ -260,6 +303,8 @@ export const FoodItemsPage: React.FC = () => {
                 <label className="block text-xs font-medium mb-1">Item Name</label>
                 <input
                   required
+                  minLength={2}
+                  maxLength={120}
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="Chole Bhature"
@@ -270,6 +315,8 @@ export const FoodItemsPage: React.FC = () => {
                 <label className="block text-xs font-medium mb-1">Category</label>
                 <input
                   required
+                  minLength={2}
+                  maxLength={64}
                   value={form.category}
                   onChange={(e) => setForm({ ...form, category: e.target.value })}
                   className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent"
@@ -292,8 +339,8 @@ export const FoodItemsPage: React.FC = () => {
                 <label className="block text-xs font-medium mb-1">Selling Price (₹)</label>
                 <input
                   type="number"
-                  min="1"
-                  step="0.5"
+                  min="0.01"
+                  step="any"
                   required
                   value={form.selling_price}
                   onChange={(e) => setForm({ ...form, selling_price: e.target.value })}
@@ -304,8 +351,8 @@ export const FoodItemsPage: React.FC = () => {
                 <label className="block text-xs font-medium mb-1">Prep Cost (₹)</label>
                 <input
                   type="number"
-                  min="1"
-                  step="0.5"
+                  min="0.01"
+                  step="any"
                   required
                   value={form.preparation_cost}
                   onChange={(e) => setForm({ ...form, preparation_cost: e.target.value })}
@@ -316,8 +363,9 @@ export const FoodItemsPage: React.FC = () => {
                 <label className="block text-xs font-medium mb-1">Shelf Life (hours)</label>
                 <input
                   type="number"
-                  min="0.5"
-                  step="0.5"
+                  min="0.1"
+                  max="72"
+                  step="any"
                   required
                   value={form.shelf_life_hours}
                   onChange={(e) => setForm({ ...form, shelf_life_hours: e.target.value })}

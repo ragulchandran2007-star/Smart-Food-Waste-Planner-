@@ -81,7 +81,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, register, verifyOtp, googleSignIn, logout, isManager: user?.role === "manager" }}
+      value={{
+        user,
+        loading,
+        login,
+        register,
+        verifyOtp,
+        googleSignIn,
+        logout,
+        isManager: Boolean(user?.role === "manager" || user?.can_manage),
+      }}
     >
       {children}
     </AuthContext.Provider>

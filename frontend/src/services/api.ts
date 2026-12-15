@@ -104,6 +104,17 @@ async function request<T>(path: string, options?: RequestInit, retried = false):
       const err = await res.json();
       if (err?.error?.message) {
         msg = String(err.error.message);
+      } else if (Array.isArray(err?.detail)) {
+        const parts = err.detail
+          .map((d: { loc?: unknown[]; msg?: string }) => {
+            const loc = Array.isArray(d.loc)
+              ? d.loc.filter((p) => p !== "body").join(".")
+              : "";
+            const text = String(d.msg || "Invalid value").replace(/^Value error,\s*/i, "");
+            return loc ? `${loc}: ${text}` : text;
+          })
+          .filter(Boolean);
+        if (parts.length > 0) msg = parts.join("; ");
       } else if (err?.detail) {
         msg = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail);
       }

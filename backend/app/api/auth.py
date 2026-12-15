@@ -30,6 +30,7 @@ from backend.app.core.security import (
     hash_password,
     require_manager,
     revoke_raw_token,
+    user_can_manage_org,
     verify_password,
 )
 from backend.app.database.init_db import seed_items_and_records
@@ -123,6 +124,8 @@ class TokenResponse(BaseModel):
     email: Optional[str] = None
     full_name: Optional[str] = None
     role: str
+    organization_id: int = 1
+    can_manage: bool = False
     auth_provider: str = "local"
 
 
@@ -232,7 +235,12 @@ def _create_personal_organization(db: Session, email: str, full_name: str) -> in
     return int(org.id)
 
 
-def _token_for_user(user: User, response: Optional[Response] = None, remember_me: bool = True) -> TokenResponse:
+def _token_for_user(
+    user: User,
+    response: Optional[Response] = None,
+    remember_me: bool = True,
+    db: Optional[Session] = None,
+) -> TokenResponse:
     access_token = create_access_token(subject=user.username, role=user.role, expires_delta=timedelta(minutes=30))
     if response is not None:
         refresh_days = 14 if remember_me else 1
@@ -248,12 +256,15 @@ def _token_for_user(user: User, response: Optional[Response] = None, remember_me
             max_age=refresh_days * 86400,
             path="/",
         )
+    can_manage = user_can_manage_org(user, db) if db is not None else (user.role == "manager")
     return TokenResponse(
         access_token=access_token,
         username=user.username,
         email=user.email,
         full_name=user.full_name,
         role=user.role,
+        organization_id=user.organization_id,
+        can_manage=can_manage,
         auth_provider=user.auth_provider,
     )
 
@@ -284,7 +295,7 @@ def login(payload: LoginRequest, request: Request, response: Response, db: Sessi
 
     auth_lockout.reset(ip_key)
     auth_lockout.reset(acct_key)
-    return _token_for_user(user, response, remember_me=payload.remember_me)
+    return _token_for_user(user, response, remember_me=payload.remember_me, db=db)
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -297,7 +308,7 @@ def refresh_session(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No refresh cookie present.")
     _, user = decode_and_verify_token(sc_refresh_token, expected_type="refresh", db=db)
     revoke_raw_token(db, sc_refresh_token)
-    return _token_for_user(user, response, remember_me=True)
+    return _token_for_user(user, response, remember_me=True, db=db)
 
 
 @router.post("/logout")
@@ -490,7 +501,7 @@ def verify_email_otp(payload: OtpVerifyRequest, request: Request, response: Resp
         user.otp_verified_at = now
     db.commit()
     db.refresh(user)
-    return _token_for_user(user, response)
+    return _token_for_user(user, response, db=db)
 
 
 @router.post("/set-password", response_model=TokenResponse)
@@ -519,7 +530,7 @@ def set_password(
     user.token_valid_after = now
     db.commit()
     db.refresh(user)
-    return _token_for_user(user, response)
+    return _token_for_user(user, response, db=db)
 
 
 @router.post("/google", response_model=TokenResponse, dependencies=[Depends(rate_limit_auth_ip)])
@@ -568,7 +579,7 @@ def google_sign_in(payload: GoogleAuthRequest, response: Response, db: Session =
         db.add(user)
         db.commit()
         db.refresh(user)
-    return _token_for_user(user, response)
+    return _token_for_user(user, response, db=db)
 
 
 @router.get("/config")
@@ -581,13 +592,14 @@ def get_auth_config():
 
 
 @router.get("/me")
-def get_me(user: User = Depends(get_current_user)):
+def get_me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return {
         "username": user.username,
         "email": user.email,
         "full_name": user.full_name,
         "role": user.role,
         "organization_id": user.organization_id,
+        "can_manage": user_can_manage_org(user, db),
         "auth_provider": user.auth_provider,
         "email_verified": user.email_verified,
         "is_active": user.is_active,

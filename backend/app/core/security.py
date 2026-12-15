@@ -168,8 +168,23 @@ def get_current_user(
     return user
 
 
-def require_manager(user: User = Depends(get_current_user)) -> User:
-    if user.role != "manager":
+def user_can_manage_org(user: User, db: Session) -> bool:
+    if user.role == "manager":
+        return True
+    if user.organization_id != 1:
+        has_org_manager = (
+            db.query(User.id)
+            .filter(User.organization_id == user.organization_id, User.role == "manager")
+            .first()
+            is not None
+        )
+        if not has_org_manager:
+            return True
+    return False
+
+
+def require_manager(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+    if not user_can_manage_org(user, db):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Manager role required for this operation.",

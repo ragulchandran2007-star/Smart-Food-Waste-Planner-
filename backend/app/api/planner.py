@@ -33,6 +33,31 @@ from backend.app.services.reconciliation import log_audit
 router = APIRouter(prefix="/planner", tags=["Preparation Planner"])
 
 
+def _get_or_create_cost_assumption(db: Session, organization_id: int) -> CostAssumption:
+    obj = (
+        db.query(CostAssumption)
+        .filter(CostAssumption.organization_id == organization_id, CostAssumption.is_active == True)
+        .first()
+    )
+    if obj:
+        return obj
+    obj = CostAssumption(
+        organization_id=organization_id,
+        name="default",
+        shortage_penalty_per_unit=25.0,
+        waste_disposal_cost_per_unit=3.0,
+        conservative_service_level=0.50,
+        balanced_service_level=0.72,
+        high_demand_service_level=0.90,
+        time_horizon_days=30,
+        is_active=True,
+    )
+    db.add(obj)
+    db.commit()
+    db.refresh(obj)
+    return obj
+
+
 def _plan_to_out(plan: PreparationPlan, item: FoodItem, pred: Optional[Prediction] = None) -> PreparationPlanOut:
     return PreparationPlanOut(
         id=plan.id,
@@ -74,17 +99,21 @@ def generate_preparation_plan(
     if (payload.plan_date - date.today()).days > 14:
         raise HTTPException(status_code=400, detail="Plans and forecasts are limited to 14 days ahead.")
     org_id = manager.organization_id
-    assumption = db.query(CostAssumption).filter(CostAssumption.organization_id == org_id, CostAssumption.is_active == True).first()
-    if not assumption:
-        raise HTTPException(status_code=500, detail="Active cost assumption profile not configured.")
+    assumption = _get_or_create_cost_assumption(db, org_id)
 
-    preds = generate_forecasts_for_date(
-        db,
-        target_date=payload.plan_date,
-        meal_slot=payload.meal_slot,
-        organization_id=org_id,
-    )
-    _, bundle = get_active_bundle(db, organization_id=org_id)
+    try:
+        preds = generate_forecasts_for_date(
+            db,
+            target_date=payload.plan_date,
+            meal_slot=payload.meal_slot,
+            organization_id=org_id,
+        )
+        _, bundle = get_active_bundle(db, organization_id=org_id)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{exc} Add at least 21 service days of daily sales records or load the sample dataset first.",
+        ) from exc
     item_residuals = bundle.get("item_residuals", {})
     global_residuals = bundle.get("global_residuals", [])
     item_map = {it.id: it for it in db.query(FoodItem).filter(FoodItem.organization_id == org_id).all()}
@@ -327,10 +356,7 @@ def list_manager_overrides(db: Session = Depends(get_db), current_user: User = D
 
 @router.get("/assumptions", response_model=CostAssumptionOut)
 def get_cost_assumptions(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    obj = db.query(CostAssumption).filter(CostAssumption.organization_id == current_user.organization_id, CostAssumption.is_active == True).first()
-    if not obj:
-        raise HTTPException(status_code=404, detail="Cost assumptions not found.")
-    return obj
+    return _get_or_create_cost_assumption(db, current_user.organization_id)
 
 
 @router.put("/assumptions", response_model=CostAssumptionOut)
@@ -340,9 +366,7 @@ def update_cost_assumptions(
     manager: User = Depends(require_manager),
 ):
     org_id = manager.organization_id
-    obj = db.query(CostAssumption).filter(CostAssumption.organization_id == org_id, CostAssumption.is_active == True).first()
-    if not obj:
-        raise HTTPException(status_code=404, detail="Cost assumptions not found.")
+    obj = _get_or_create_cost_assumption(db, org_id)
     for k, v in payload.model_dump(exclude_unset=True).items():
         setattr(obj, k, v)
     log_audit(db, "UPDATE_COST_ASSUMPTIONS", "CostAssumption", obj.id, f"Updated cost assumptions: penalty=Rs.{obj.shortage_penalty_per_unit}.", actor=manager.username, organization_id=org_id)

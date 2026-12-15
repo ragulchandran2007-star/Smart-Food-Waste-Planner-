@@ -36,9 +36,24 @@ export const EventCalendarPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const title = form.title.trim();
+    const impact = Number(form.expected_impact_pct);
+    if (title.length < 2) {
+      addToast("Event title must be at least 2 characters.", "error");
+      return;
+    }
+    if (Number.isNaN(impact) || impact < -100 || impact > 200) {
+      addToast("Expected impact (%) must be between -100 and 200.", "error");
+      return;
+    }
     try {
-      await api.createEvent({ ...form, expected_impact_pct: Number(form.expected_impact_pct) });
-      addToast(`Added event '${form.title}'`);
+      await api.createEvent({
+        ...form,
+        title,
+        affected_meal_slots: form.affected_meal_slots.trim() || "All",
+        expected_impact_pct: impact,
+      });
+      addToast(`Added event '${title}'`);
       setModalOpen(false);
       load();
     } catch (e: unknown) {
@@ -48,7 +63,7 @@ export const EventCalendarPage: React.FC = () => {
 
   const handleCancel = async (ev: CanteenEvent) => {
     if (!isManager) {
-      addToast("Sign in as Demo Manager to cancel events.", "warning");
+      addToast("Only managers can cancel events.", "warning");
       return;
     }
     try {
@@ -74,7 +89,7 @@ export const EventCalendarPage: React.FC = () => {
         <button
           onClick={() => {
             if (!isManager) {
-              addToast("Sign in as Demo Manager to add events.", "warning");
+              addToast("Only managers can add events.", "warning");
               return;
             }
             setModalOpen(true);
@@ -132,7 +147,7 @@ export const EventCalendarPage: React.FC = () => {
             <form onSubmit={handleCreate} className="space-y-3 text-sm">
               <div>
                 <label className="block text-xs font-medium mb-1">Event Title</label>
-                <input required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input required minLength={2} maxLength={150} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -153,7 +168,7 @@ export const EventCalendarPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1">Expected Impact (%)</label>
-                  <input type="number" min="-100" max="200" value={form.expected_impact_pct} onChange={(e) => setForm({ ...form, expected_impact_pct: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                  <input type="number" min="-100" max="200" step="any" value={form.expected_impact_pct} onChange={(e) => setForm({ ...form, expected_impact_pct: Number(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
                 </div>
                 <div>
                   <label className="block text-xs font-medium mb-1">Affected Meal Slots</label>

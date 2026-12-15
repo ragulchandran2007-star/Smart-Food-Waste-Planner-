@@ -3,6 +3,8 @@ export interface AuthUser {
   email?: string | null;
   full_name?: string | null;
   role: "manager" | "viewer";
+  organization_id?: number;
+  can_manage?: boolean;
   auth_provider?: string;
   email_verified?: boolean;
   is_active?: boolean;
@@ -15,6 +17,8 @@ export interface LoginResponse {
   email?: string | null;
   full_name?: string | null;
   role: "manager" | "viewer";
+  organization_id?: number;
+  can_manage?: boolean;
   auth_provider?: string;
 }
 
