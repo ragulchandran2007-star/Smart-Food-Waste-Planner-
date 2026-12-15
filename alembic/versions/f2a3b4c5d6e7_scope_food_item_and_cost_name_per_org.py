@@ -28,8 +28,11 @@ def _replace_name_unique_with_org_scoped(table_name: str, new_constraint_name: s
     indexes = inspector.get_indexes(table_name)
 
     single_name_ucs = [uc["name"] for uc in ucs if uc.get("column_names") == ["name"]]
+    uc_name_set = {name for name in single_name_ucs if name}
     single_name_idxs = [
-        idx["name"] for idx in indexes if idx.get("unique") and idx.get("column_names") == ["name"]
+        idx["name"]
+        for idx in indexes
+        if idx.get("unique") and idx.get("column_names") == ["name"] and idx.get("name") not in uc_name_set
     ]
 
     with op.batch_alter_table(table_name, naming_convention=_NAMING_CONVENTION) as batch:
