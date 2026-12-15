@@ -73,6 +73,11 @@ def evaluate_censoring_strategies(
     out_csv: Path = Path("reports/results/censoring_strategy_comparison.csv"),
     out_fig: Path = Path("reports/figures/censoring_strategy_comparison.png"),
 ) -> pd.DataFrame:
+    if not synth_csv.exists() or not gt_csv.exists():
+        from scripts.generate_synthetic_data import generate_dataset
+
+        generate_dataset(data_dir=gt_csv.parent.parent)
+
     df = pd.read_csv(synth_csv)
     if "item_code" not in df.columns and "item_id" in df.columns:
         df = df.rename(columns={"item_id": "item_code"})
