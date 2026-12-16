@@ -24,6 +24,7 @@ export const FoodItemsPage: React.FC = () => {
   const [items, setItems] = useState<FoodItem[]>([]);
   const [search, setSearch] = useState("");
   const [slotFilter, setSlotFilter] = useState("");
+  const [showInactive, setShowInactive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -33,7 +34,11 @@ export const FoodItemsPage: React.FC = () => {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await api.listFoodItems({ search: search || undefined, meal_slot: slotFilter || undefined });
+      const res = await api.listFoodItems({
+        search: search || undefined,
+        meal_slot: slotFilter || undefined,
+        active_only: showInactive ? undefined : true,
+      });
       setItems(res);
     } catch (e: any) {
       addToast(e.message, "error");
@@ -44,7 +49,7 @@ export const FoodItemsPage: React.FC = () => {
 
   useEffect(() => {
     load();
-  }, [search, slotFilter]);
+  }, [search, slotFilter, showInactive]);
 
   const openCreate = () => {
     setEditingId(null);
@@ -135,13 +140,26 @@ export const FoodItemsPage: React.FC = () => {
     }
   };
 
-  const handleDeactivate = async (it: FoodItem) => {
+  const handleDelete = async (it: FoodItem) => {
+    if (!window.confirm(`Delete "${it.name}" (${it.item_code})?`)) return;
     try {
-      await api.deleteFoodItem(it.id);
-      addToast(`Deactivated ${it.name}`, "warning");
+      await api.deleteFoodItem(it.id, true);
+      addToast(`Deleted ${it.name}`, "warning");
       load();
     } catch (e: any) {
-      addToast(e.message, "error");
+      const msg = String(e?.message || "");
+      if (msg.toLowerCase().includes("historical records") || msg.toLowerCase().includes("deactivated")) {
+        try {
+          await api.deleteFoodItem(it.id, false);
+          addToast(`Deactivated ${it.name} (has past records)`, "warning");
+          load();
+          return;
+        } catch (fallbackErr: any) {
+          addToast(fallbackErr?.message || "Failed to deactivate item", "error");
+          return;
+        }
+      }
+      addToast(msg || "Failed to delete item", "error");
     }
   };
 
@@ -174,6 +192,15 @@ export const FoodItemsPage: React.FC = () => {
             <option value="Snacks">Snacks</option>
             <option value="Dinner">Dinner</option>
           </select>
+          <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showInactive}
+              onChange={(e) => setShowInactive(e.target.checked)}
+              className="rounded border-slate-300 text-[#16A34A] focus:ring-[#16A34A]"
+            />
+            Show Inactive
+          </label>
         </div>
 
         <button
@@ -259,9 +286,10 @@ export const FoodItemsPage: React.FC = () => {
                         </button>
                         {it.is_active && (
                           <button
-                            onClick={() => handleDeactivate(it)}
+                            onClick={() => handleDelete(it)}
                             className="p-1.5 rounded hover:bg-red-50 text-red-600"
-                            title="Deactivate"
+                            title="Delete"
+                            aria-label={`Delete ${it.name}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
