@@ -252,17 +252,16 @@ def _token_for_user(
 ) -> TokenResponse:
     access_token = create_access_token(subject=user.username, role=user.role, expires_delta=timedelta(minutes=30))
     if response is not None:
-        refresh_days = 14 if remember_me else 1
         refresh_token = create_refresh_token(
-            subject=user.username, role=user.role, expires_delta=timedelta(days=refresh_days)
+            subject=user.username, role=user.role, expires_delta=timedelta(hours=8)
         )
+        # Omit max_age so the refresh cookie is a browser-session cookie (auto-clears on browser close)
         response.set_cookie(
             key=REFRESH_COOKIE_NAME,
             value=refresh_token,
             httponly=True,
             samesite="lax",
             secure=(settings.APP_ENV == "production"),
-            max_age=refresh_days * 86400,
             path="/",
         )
     can_manage = user_can_manage_org(user, db) if db is not None else (user.role == "manager")

@@ -16,13 +16,13 @@ import {
   Moon,
   Menu,
   X,
-  Leaf,
   Search,
   LogIn,
   LogOut,
   ShieldCheck,
 } from "lucide-react";
 import { useAuth } from "../components/AuthContext";
+import { BrandLogo } from "../components/BrandLogo";
 import { useToast } from "../components/ToastContext";
 import { CommandPalette } from "../components/CommandPalette";
 import { LiveAmbientBackground } from "../components/LiveAmbientBackground";
@@ -107,9 +107,7 @@ export const AppLayout: React.FC<{ children: React.ReactNode }> = ({ children })
       >
         <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200/70 dark:border-slate-800/80">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-[#16A34A] to-[#059669] flex items-center justify-center text-white shadow-sm">
-              <Leaf className="h-5 w-5" />
-            </div>
+            <BrandLogo size={36} className="shadow-sm rounded-xl shrink-0" />
             <div>
               <div className="text-sm font-bold text-slate-900 dark:text-white leading-tight">Smart Canteen</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">Food Waste Planner</div>

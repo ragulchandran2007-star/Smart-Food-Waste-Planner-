@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, Leaf, Lock, Mail } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { BrandLogo } from "../components/BrandLogo";
 import loginHeroImg from "../assets/login-hero.jpg";
 import { api } from "../services/api";
 import { useAuth } from "../components/AuthContext";
@@ -306,10 +307,8 @@ export const LoginPage: React.FC = () => {
 
         <div className="relative z-10 flex items-center">
           <div className="flex items-center gap-2.5">
-            <span className="text-xl font-extrabold tracking-tight">SC</span>
-            <span className="h-5 w-5 rounded-xs bg-[#16A34A] inline-flex items-center justify-center">
-              <Leaf className="h-3.5 w-3.5 text-white" />
-            </span>
+            <BrandLogo size={32} className="shadow-sm rounded-lg shrink-0" />
+            <span className="text-base font-bold tracking-tight text-white">Smart Food Waste Planner</span>
           </div>
         </div>
 

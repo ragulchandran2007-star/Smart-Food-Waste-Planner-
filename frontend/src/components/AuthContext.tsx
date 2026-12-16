@@ -26,12 +26,19 @@ const AuthContext = createContext<AuthContextValue>({
 
 export const useAuth = () => useContext(AuthContext);
 
+const TAB_SESSION_KEY = "sc_tab_session_active";
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
   const applySession = (res: LoginResponse) => {
     setAuthToken(res.access_token);
+    try {
+      sessionStorage.setItem(TAB_SESSION_KEY, "1");
+    } catch {
+      // ignore storage errors
+    }
     setUser({
       username: res.username,
       email: res.email,
@@ -44,10 +51,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    let tabActive = false;
+    try {
+      tabActive = sessionStorage.getItem(TAB_SESSION_KEY) === "1";
+    } catch {
+      tabActive = false;
+    }
+    if (!tabActive) {
+      // New tab or reopened browser: require fresh login instead of auto-resuming old session
+      setAuthToken(null);
+      setUser(null);
+      api.logoutServer().catch(() => {});
+      setLoading(false);
+      return;
+    }
     api
       .refresh()
       .then(applySession)
       .catch(() => {
+        try {
+          sessionStorage.removeItem(TAB_SESSION_KEY);
+        } catch {
+          // ignore
+        }
         setAuthToken(null);
         setUser(null);
       })
@@ -76,6 +102,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    try {
+      sessionStorage.removeItem(TAB_SESSION_KEY);
+    } catch {
+      // ignore
+    }
     api.logoutServer().catch(() => {});
     setAuthToken(null);
     setUser(null);
