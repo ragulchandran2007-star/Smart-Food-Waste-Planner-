@@ -1,6 +1,19 @@
 import React, { useEffect, useState } from "react";
 import { Plus, Upload, Download, AlertTriangle, CheckCircle2, Wrench, X, Edit2, Trash2 } from "lucide-react";
-import { api, downloadAuthenticatedFile, getNextServiceDate } from "../services/api";
+import { api, downloadAuthenticatedFile } from "../services/api";
+
+function getTodayLocalDate(): string {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function normalizeIntInput(raw: string): string {
+  if (raw === "") return "";
+  return raw.replace(/[^\d]/g, "").replace(/^0+(?=\d)/, "");
+}
 import type { CsvPreviewResponse, DailyRecord, FoodItem } from "../types";
 import { useToast } from "../components/ToastContext";
 import { useAuth } from "../components/AuthContext";
@@ -11,6 +24,7 @@ export const DailyRecordsPage: React.FC = () => {
   const [items, setItems] = useState<FoodItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [loading, setLoading] = useState(true);
   const [censoredOnly, setCensoredOnly] = useState(false);
   const [mismatchOnly, setMismatchOnly] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
@@ -24,13 +38,13 @@ export const DailyRecordsPage: React.FC = () => {
   const { isManager } = useAuth();
 
   const [form, setForm] = useState({
-    service_date: getNextServiceDate(),
+    service_date: getTodayLocalDate(),
     meal_slot: "Lunch",
     item_id: 1,
-    units_prepared: 100,
-    units_sold: 90,
-    leftover_units: 10,
-    other_disposal_units: 0,
+    units_prepared: "100",
+    units_sold: "90",
+    leftover_units: "10",
+    other_disposal_units: "0",
     stock_out_flag: false,
     stock_out_time: "",
     price_band: "Standard",
@@ -42,11 +56,15 @@ export const DailyRecordsPage: React.FC = () => {
   });
 
   const load = async () => {
+    setLoading(true);
     try {
       const params: Record<string, string> = { page: String(page), page_size: "20" };
       if (censoredOnly) params.censored_only = "true";
       if (mismatchOnly) params.mismatch_only = "true";
-      const [recRes, itemRes] = await Promise.all([api.listDailyRecords(params), api.listFoodItems()]);
+      const [recRes, itemRes] = await Promise.all([
+        api.listDailyRecords(params),
+        api.listFoodItems({ active_only: true }),
+      ]);
       setRecords(recRes.items);
       setTotal(recRes.total);
       setItems(itemRes);
@@ -63,6 +81,8 @@ export const DailyRecordsPage: React.FC = () => {
       }
     } catch (e: unknown) {
       addToast(e instanceof Error ? e.message : "Failed to load records", "error");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -74,13 +94,13 @@ export const DailyRecordsPage: React.FC = () => {
     setEditingRecordId(null);
     const first = items[0];
     setForm({
-      service_date: getNextServiceDate(),
+      service_date: getTodayLocalDate(),
       meal_slot: first?.meal_slot || "Lunch",
       item_id: first?.id || 1,
-      units_prepared: 100,
-      units_sold: 90,
-      leftover_units: 10,
-      other_disposal_units: 0,
+      units_prepared: "100",
+      units_sold: "90",
+      leftover_units: "10",
+      other_disposal_units: "0",
       stock_out_flag: false,
       stock_out_time: "",
       price_band: first?.price_band || "Standard",
@@ -99,10 +119,10 @@ export const DailyRecordsPage: React.FC = () => {
       service_date: r.service_date,
       meal_slot: r.meal_slot,
       item_id: r.item_id,
-      units_prepared: r.units_prepared,
-      units_sold: r.units_sold,
-      leftover_units: r.leftover_units,
-      other_disposal_units: r.other_disposal_units,
+      units_prepared: String(r.units_prepared),
+      units_sold: String(r.units_sold),
+      leftover_units: String(r.leftover_units),
+      other_disposal_units: String(r.other_disposal_units),
       stock_out_flag: r.stock_out_flag,
       stock_out_time: r.stock_out_time || "",
       price_band: r.price_band || "Standard",
@@ -128,13 +148,21 @@ export const DailyRecordsPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (form.units_prepared === "" || form.units_sold === "" || form.leftover_units === "") {
+      addToast("Please enter Units Prepared, Units Sold, and Leftover Units.", "error");
+      return;
+    }
+    const unitsPrepared = Number(form.units_prepared);
+    const unitsSold = Number(form.units_sold);
+    const leftoverUnits = Number(form.leftover_units);
+    const otherDisposal = form.other_disposal_units === "" ? 0 : Number(form.other_disposal_units);
     try {
       if (editingRecordId) {
         const res = await api.updateDailyRecord(editingRecordId, {
-          units_prepared: Number(form.units_prepared),
-          units_sold: Number(form.units_sold),
-          leftover_units: Number(form.leftover_units),
-          other_disposal_units: Number(form.other_disposal_units),
+          units_prepared: unitsPrepared,
+          units_sold: unitsSold,
+          leftover_units: leftoverUnits,
+          other_disposal_units: otherDisposal,
           stock_out_flag: form.stock_out_flag,
           stock_out_time: form.stock_out_time || null,
           day_type: form.day_type,
@@ -162,10 +190,10 @@ export const DailyRecordsPage: React.FC = () => {
         item_id: selectedItem.id,
         meal_slot: selectedItem.meal_slot,
         price_band: selectedItem.price_band || form.price_band || "Standard",
-        units_prepared: Number(form.units_prepared),
-        units_sold: Number(form.units_sold),
-        leftover_units: Number(form.leftover_units),
-        other_disposal_units: Number(form.other_disposal_units),
+        units_prepared: unitsPrepared,
+        units_sold: unitsSold,
+        leftover_units: leftoverUnits,
+        other_disposal_units: otherDisposal,
         stock_out_time: form.stock_out_time || null,
       });
       if (res.reconciliation_status === "mismatch") {
@@ -246,7 +274,11 @@ export const DailyRecordsPage: React.FC = () => {
             type="file"
             accept=".csv"
             className="sr-only"
-            onChange={(e) => e.target.files?.[0] && handleCsvPreview(e.target.files[0])}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) handleCsvPreview(file);
+            }}
           />
           <button
             type="button"
@@ -282,19 +314,32 @@ export const DailyRecordsPage: React.FC = () => {
       </Card>
 
       {csvPreview && (
-        <Card className="border-2 border-[#16A34A] p-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold">CSV Import Preview: {csvPreview.filename}</h3>
-            <p className="text-xs text-[#64748B]">
-              Total: {csvPreview.total_rows} · Valid: {csvPreview.valid_rows} · Duplicates: {csvPreview.duplicate_rows} · Mismatches: {csvPreview.mismatch_rows} · Errors: {csvPreview.error_rows}
-            </p>
+        <Card className="border-2 border-[#16A34A] p-4 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold">CSV Import Preview: {csvPreview.filename}</h3>
+              <p className="text-xs text-[#64748B]">
+                Total: {csvPreview.total_rows} · Valid: {csvPreview.valid_rows} · Duplicates: {csvPreview.duplicate_rows} · Mismatches: {csvPreview.mismatch_rows} · Errors: {csvPreview.error_rows}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setCsvPreview(null)} className="px-3 py-1.5 rounded-lg border text-xs">Cancel</button>
+              <button
+                onClick={handleCsvCommit}
+                disabled={csvPreview.valid_rows === 0}
+                className="px-3 py-1.5 rounded-lg bg-[#16A34A] text-white text-xs font-medium disabled:opacity-50"
+              >
+                Confirm & Save Import
+              </button>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <button onClick={() => setCsvPreview(null)} className="px-3 py-1.5 rounded-lg border text-xs">Cancel</button>
-            <button onClick={handleCsvCommit} className="px-3 py-1.5 rounded-lg bg-[#16A34A] text-white text-xs font-medium">
-              Confirm & Save Import
-            </button>
-          </div>
+          {csvPreview.errors?.length > 0 && (
+            <div className="text-xs text-red-600 dark:text-red-400 bg-red-50/70 dark:bg-red-950/30 rounded-lg p-2.5 space-y-1">
+              {csvPreview.errors.slice(0, 3).map((err, i) => (
+                <div key={i}>Row {err.row}: {err.error}</div>
+              ))}
+            </div>
+          )}
         </Card>
       )}
 
@@ -369,7 +414,20 @@ export const DailyRecordsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {records.map((r) => (
+              {loading ? (
+                <tr>
+                  <td colSpan={isManager ? 9 : 8} className="p-8 text-center text-[#64748B]">
+                    Loading daily sales records...
+                  </td>
+                </tr>
+              ) : records.length === 0 ? (
+                <tr>
+                  <td colSpan={isManager ? 9 : 8} className="p-8 text-center text-[#64748B]">
+                    No daily sales records yet. Click <strong>Add Daily Entry</strong> or load the sample dataset from Preparation Sheet.
+                  </td>
+                </tr>
+              ) : (
+              records.map((r) => (
                 <tr key={r.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
                   <td className="px-4 py-2.5 font-mono text-xs">{r.service_date}</td>
                   <td className="px-4 py-2.5">
@@ -437,7 +495,8 @@ export const DailyRecordsPage: React.FC = () => {
                     </td>
                   )}
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>
@@ -532,19 +591,19 @@ export const DailyRecordsPage: React.FC = () => {
               </div>
               <div>
                 <label htmlFor="daily-units-prepared" className="block text-xs font-medium mb-1">Units Prepared</label>
-                <input id="daily-units-prepared" type="number" min="0" required value={form.units_prepared} onChange={(e) => setForm({ ...form, units_prepared: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="daily-units-prepared" type="number" min="0" required value={form.units_prepared} onChange={(e) => setForm({ ...form, units_prepared: normalizeIntInput(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label htmlFor="daily-units-sold" className="block text-xs font-medium mb-1">Units Sold</label>
-                <input id="daily-units-sold" type="number" min="0" required value={form.units_sold} onChange={(e) => setForm({ ...form, units_sold: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="daily-units-sold" type="number" min="0" required value={form.units_sold} onChange={(e) => setForm({ ...form, units_sold: normalizeIntInput(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label htmlFor="daily-leftover-units" className="block text-xs font-medium mb-1">Leftover Units</label>
-                <input id="daily-leftover-units" type="number" min="0" required value={form.leftover_units} onChange={(e) => setForm({ ...form, leftover_units: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="daily-leftover-units" type="number" min="0" required value={form.leftover_units} onChange={(e) => setForm({ ...form, leftover_units: normalizeIntInput(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div>
                 <label htmlFor="daily-other-disposal" className="block text-xs font-medium mb-1">Other Disposal</label>
-                <input id="daily-other-disposal" type="number" min="0" value={form.other_disposal_units} onChange={(e) => setForm({ ...form, other_disposal_units: e.target.value as unknown as number })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
+                <input id="daily-other-disposal" type="number" min="0" value={form.other_disposal_units} onChange={(e) => setForm({ ...form, other_disposal_units: normalizeIntInput(e.target.value) })} className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent" />
               </div>
               <div className="sm:col-span-2 flex flex-wrap items-center gap-4 pt-1">
                 <label className="inline-flex items-center gap-2 text-xs">
